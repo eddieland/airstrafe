@@ -245,6 +245,20 @@ canvas {
     opacity: 0.85;
 }
 
+.touch-note {
+    display: none;
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--warm);
+    background: rgb(255 176 102 / 12%);
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .touch-note {
+        display: block;
+    }
+}
+
 .columns {
     display: grid;
     grid-template-columns: 1fr 1fr;
