@@ -237,5 +237,10 @@ test('nothing moves before the first touch, and skis go forward while a button i
     const ski = clonePreset('ski')
     const hills = createRun(makeCourse('open-hills', ski), ski)
     assert.equal(createHands().keysFor(hills, { keys: SKI, touching: true }, false), SKI | FORWARD)
-    assert.equal(createHands().keysFor(hills, { keys: 0, touching: true }, true), SKI | FORWARD)
+    const hands = createHands()
+    hills.phase = 'running'
+    assert.equal(hands.keysFor(hills, { keys: 0, touching: false }, true), 0, 'slid over the line untouched')
+    assert.equal(hands.keysFor(hills, { keys: 0, touching: true }, true), SKI | FORWARD)
+    hills.placed = 0
+    assert.equal(hands.keysFor(hills, { keys: 0, touching: false }, true), SKI | FORWARD, 'back at a checkpoint')
 })
