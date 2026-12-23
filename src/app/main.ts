@@ -1,4 +1,5 @@
 import './style.css'
+import './sparks.css'
 import type { Course } from '../core/course.ts'
 import { clamp, stepsFromRadians, vec } from '../core/math.ts'
 import { BACK, FORWARD, JET, JUMP, LEFT, RESPAWN, RIGHT, SKI } from '../core/move.ts'
@@ -17,6 +18,7 @@ import { createMenu } from './menu.ts'
 import type { Choices } from './menu.ts'
 import { createView } from './scene.ts'
 import { createSound } from './sound.ts'
+import { createSparks, sparkUse } from './sparks.ts'
 import { loadBest, loadTouch, saveBest, saveTouch } from './store.ts'
 import { createTouchLayer } from './touch.ts'
 import type { Hand } from './words.ts'
@@ -33,6 +35,7 @@ const choices: Choices = {
     sensitivity: 2.2,
     fovDeg: 95,
     showGhost: true,
+    sparks: courseAsked === 'open-hills' ? null : sparkUse(params.get('sparks')),
     touch: loadTouch(),
 }
 
@@ -51,6 +54,7 @@ if (canvas === null) {
 const view = await createView(canvas, params.has('gl'))
 const hud = createHud(element('hud'))
 const sound = createSound()
+const sparks = createSparks(view.scene, element('hud'), sound)
 
 interface Rival {
     label: string
@@ -74,7 +78,12 @@ interface Session {
     paused: boolean
 }
 
-const findRival = (settings: Settings): Rival => {
+const findRival = (settings: Settings): Rival | null => {
+    if (sparks.use() !== null) {
+        // Only your own best with these sparks. The bot's ghost would be one more light among them.
+        const own = sparks.best(settings)
+        return own === null ? null : { label: 'your best', ...own }
+    }
     const best = loadBest(choices.course, settings)
     if (best !== null) {
         return { label: 'your best', inputs: best.inputs, splitsMs: best.splitsMs }
@@ -105,11 +114,13 @@ const makeSession = (bot: Session['bot']): Session => {
     const course = makeCourse(choices.course, settings)
     view.showCourse(course)
     hud.setCourse(course)
+    const run = createRun(course, settings)
+    sparks.begin(choices.sparks, course, run)
     const rival = choices.showGhost ? findRival(settings) : null
     return {
         course,
         settings,
-        run: createRun(course, settings),
+        run,
         step: createRunner(course, settings),
         inputs: [],
         rival,
@@ -121,10 +132,9 @@ const makeSession = (bot: Session['bot']): Session => {
 }
 
 const botAsked = params.get('bot')
+const seedAsked = Number(params.get('seed') ?? 1)
 const skillAsked = botAsked === 'beginner' || botAsked === 'regular' ? botAsked : 'expert'
-let session = makeSession(
-    botAsked === null ? null : makeBot(choices.settings, skillAsked, Number(params.get('seed') ?? 1)),
-)
+let session = makeSession(botAsked === null ? null : sparks.steer(makeBot(choices.settings, skillAsked, seedAsked)))
 
 const LEVEL = -0.12
 const DEGREE = Math.PI / 180
@@ -150,7 +160,8 @@ const restart = (): void => {
     session.run = createRun(session.course, session.settings)
     session.inputs = []
     session.ghost = makeGhost(session)
-    session.bot = bot === null ? null : makeBot(session.settings, skillAsked, 1)
+    session.bot = bot === null ? null : sparks.steer(makeBot(session.settings, skillAsked, seedAsked))
+    sparks.restart(session.run)
     view.clearGhost()
     hud.clear()
     hands.reset()
@@ -222,6 +233,7 @@ const tick = (yawNow: number): void => {
     }
     record(session.inputs, input)
     session.step(run, input)
+    sparks.after(run)
     if (run.placed !== null) {
         Object.assign(before, run.mover.position)
         yaw = (run.placed / 65_536) * 2 * Math.PI
@@ -244,12 +256,17 @@ const tick = (yawNow: number): void => {
         hud.fell()
     }
     if (run.news === 'finish') {
-        const previous = loadBest(choices.course, session.settings)
-        const isBest = session.bot === null && (previous === null || run.timeMs < previous.timeMs)
+        const timed = sparks.use() === null
+        const previous = timed ? loadBest(choices.course, session.settings) : null
+        const isBest = timed
+            ? session.bot === null && (previous === null || run.timeMs < previous.timeMs)
+            : sparks.finish(run, session.inputs, session.bot === null)
         if (isBest) {
             const { settings, inputs } = session
             const { timeMs, splitsMs } = run
-            saveBest({ course: choices.course, settings, timeMs, splitsMs, inputs: [...inputs] })
+            if (timed) {
+                saveBest({ course: choices.course, settings, timeMs, splitsMs, inputs: [...inputs] })
+            }
             // It is the one to beat from the next restart, storage or no storage.
             session.rival = { label: 'your best', inputs: [...inputs], splitsMs }
         }
@@ -382,12 +399,13 @@ const frame = (elapsedMs: number): void => {
         ghostAt.z = mix(ghostBefore.z, ghost.run.mover.position.z, part)
     }
     const apart = Math.hypot(ghostAt.x - eye.x, ghostAt.y - eye.y, ghostAt.z - eye.z)
+    const kick = sparks.draw(view.camera, v, elapsedMs)
     view.draw({
         eye,
         yaw,
         pitch,
         roll,
-        fovDeg: choices.fovDeg + widen,
+        fovDeg: choices.fovDeg + widen + kick,
         velocity: v,
         // Too close, it would be all you see.
         ghost: ghost !== null && apart > 150 ? ghostAt : null,
@@ -399,6 +417,7 @@ const frame = (elapsedMs: number): void => {
         ghost: rival?.label ?? '',
         hand: now,
         waiting,
+        highIsFine: sparks.use() === 'dare',
     })
     if (now === 'touch' || now === 'thumb') {
         const lit = new Set<ButtonId>(run.phase === 'finished' ? ['restart'] : [])
@@ -469,7 +488,7 @@ const captureMouse = (): void => {
 }
 
 const play = (bot: boolean): void => {
-    session = makeSession(bot ? makeBot(choices.settings, skillAsked, 1) : null)
+    session = makeSession(bot ? sparks.steer(makeBot(choices.settings, skillAsked, seedAsked)) : null)
     restart()
     waiting = false
     begin()
@@ -505,7 +524,8 @@ const touch = createTouchLayer(element('pad'), (button) => {
 const canResume = (): boolean =>
     session.paused &&
     session.course.spec.id === choices.course &&
-    JSON.stringify(session.settings) === JSON.stringify(choices.settings)
+    JSON.stringify(session.settings) === JSON.stringify(choices.settings) &&
+    sparks.use() === choices.sparks
 
 /** While a button setting moves, the menu steps back to show the buttons. */
 let peeking = false

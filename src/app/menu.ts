@@ -2,6 +2,8 @@ import { makeNoticeDoor } from './notice.ts'
 import type { CourseId } from '../core/play.ts'
 import { clonePreset, steppingOf } from '../core/settings.ts'
 import type { Difficulty, Faults, PresetId, Settings } from '../core/settings.ts'
+import type { SparkUse } from '../core/sparks.ts'
+import { SPARK_USES } from './sparks.ts'
 import type { TouchChoices } from './store.ts'
 import { helpFor } from './words.ts'
 import type { Hand } from './words.ts'
@@ -12,6 +14,8 @@ export interface Choices {
     sensitivity: number
     fovDeg: number
     showGhost: boolean
+    /** What to collect, or null for the timed game. */
+    sparks: SparkUse | null
     touch: TouchChoices
 }
 
@@ -132,6 +136,9 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
             button.append(make('strong', title), make('span', about))
             button.addEventListener('click', () => {
                 choices.course = id
+                if (id === 'open-hills') {
+                    choices.sparks = null
+                }
                 if ((id === 'open-hills') !== (choices.settings.ski !== null)) {
                     choices.settings = clonePreset(id === 'open-hills' ? 'ski' : 'easy')
                 }
@@ -159,6 +166,18 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
             })
             thumbs.append(button)
         }
+
+        const modes = make('div', '', 'modes')
+        for (const [use, label] of skiing ? [] : SPARK_USES) {
+            const button = make('button', label, use === choices.sparks ? 'on' : '')
+            button.addEventListener('click', () => {
+                choices.sparks = use
+                draw()
+            })
+            modes.append(button)
+        }
+        const about = SPARK_USES.find(([use]) => use === choices.sparks)?.[2] ?? ''
+        const modeNote = make('p', skiing ? '' : about, 'mode-note')
 
         const presets = make('div', '', 'presets')
         for (const [id, label] of skiing ? [] : PRESET_BUTTONS) {
@@ -304,7 +323,7 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
         })
 
         const help = helpFor(hand, skiing)
-        panel.append(courses, start, thumbs, presets, make('p', help, 'help'), more)
+        panel.append(courses, start, modes, modeNote, thumbs, presets, make('p', help, 'help'), more)
         root.replaceChildren(panel)
         refresh()
     }
