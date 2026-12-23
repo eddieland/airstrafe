@@ -611,7 +611,8 @@ for (const id of ['home', 'corners', 'watch']) {
         (event) => {
             // A key or a controller presses what has the focus, which nobody hits by accident.
             const away = Math.hypot(event.clientX - stagePress.x, event.clientY - stagePress.y)
-            if (event.detail !== 0 && away < SAME_SPOT_PX && performance.now() - stageSince < SETTLED_MS) {
+            // When it was made: on a busy phone it can wait longer than that before it gets here.
+            if (event.detail !== 0 && away < SAME_SPOT_PX && event.timeStamp - stageSince < SETTLED_MS) {
                 event.stopPropagation()
             }
         },
