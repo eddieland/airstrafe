@@ -33,14 +33,19 @@ export const createHands = (): Hands => {
     let going = false
     return {
         keysFor(run, { keys, touching }, oneThumb) {
+            if (run.placed !== null && run.phase === 'ready') {
+                // Put back at the start by a fall: only a finger that is down now starts again.
+                going = false
+            }
             const wants = oneThumb ? touching : keys !== 0
             if (run.settings.ski !== null) {
-                going = run.phase !== 'ready' || going || wants
+                going ||= wants
                 const held = keys | (oneThumb && going ? SKI : 0)
                 // The jet pushes the way the keys point, and forward is the way to the next gate.
                 return held === 0 ? 0 : held | FORWARD
             }
-            if (run.phase === 'ready' || run.mover.onGround) {
+            // The crest of a ramp can be stood on too. Only the platform, before any ramp, is a place to walk.
+            if (run.phase === 'ready' || (run.mover.onGround && run.mover.rampPiece === null)) {
                 going ||= wants
                 return going ? FORWARD | (keys & JUMP) : 0
             }

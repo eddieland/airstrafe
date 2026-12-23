@@ -107,6 +107,7 @@ export interface Pad {
     keys: () => number
     /** The buttons under a finger, to light them. */
     pressed: () => ReadonlySet<ButtonId>
+    /** Any finger that steers or holds something. One on the menu or restart button is not playing. */
     touching: () => boolean
     /** How far the view was dragged since this was last asked. */
     takeDrag: () => { x: number; y: number }
@@ -215,7 +216,7 @@ export const createPad = (): Pad => {
         },
         keys: () => holding().reduce((keys, button) => keys | button.keys, 0),
         pressed: () => new Set(holding().map(({ id }) => id)),
-        touching: () => fingers.size > 0,
+        touching: () => [...fingers.values()].some(({ button }) => button === null || button.keys !== 0),
         takeDrag() {
             const taken = { ...drag }
             drag.x = 0

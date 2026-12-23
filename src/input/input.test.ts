@@ -120,6 +120,26 @@ test('sliding from ski to jet never takes the skis off', () => {
     assert.equal(pad.keys(), SKI | JET)
 })
 
+test('a resting thumb between two buttons does not flicker, and one that lands just beside a button has it', () => {
+    const { pad, at } = padWith(SURF)
+    const { x, y, r } = at('left')
+    pad.down(1, x, y - r * 1.2)
+    assert.equal(pad.keys(), LEFT)
+    pad.move(1, (x + at('right').x) / 2 + 2, (y + at('right').y) / 2)
+    assert.equal(pad.keys(), LEFT)
+    pad.down(2, x, y - r * 1.5)
+    pad.move(2, x + 30, y - r * 1.5)
+    assert.deepEqual(pad.takeDrag(), { x: 30, y: 0 }, 'further out, it turns the view')
+})
+
+test('a finger on the menu or restart button is not playing', () => {
+    const { pad, at } = padWith({ ...SURF, oneThumb: true })
+    pad.down(1, at('restart').x, at('restart').y)
+    assert.equal(pad.touching(), false)
+    pad.down(2, 400, 200)
+    assert.equal(pad.touching(), true)
+})
+
 test('restart acts when let go on it, and not when the finger slid off', () => {
     const { pad, at } = padWith(SURF)
     pad.down(1, at('restart').x, at('restart').y)
@@ -174,6 +194,41 @@ test('with one thumb, a single tap starts, and the game holds the right key on e
     assert.equal(run.falls, 0)
 })
 
+test('on the far face the game holds the other key, and on the crest of a ramp it does not start to walk', () => {
+    const settings = clonePreset('easy')
+    const course = makeCourse('first-light', settings)
+    const run = createRun(course, settings)
+    const hands = createHands()
+    run.phase = 'running'
+    run.placed = null
+    run.lineIndex = 5
+    const beside = course.line[5]
+    assert.equal(beside?.side, 1)
+    run.mover.onRamp = true
+    run.mover.rampPiece = course.brushes[1] ?? null
+    run.mover.rampNormal = { x: 0.8, y: 0.6, z: 0 }
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), LEFT)
+    run.mover.rampNormal = { x: -0.8, y: 0.6, z: 0 }
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), RIGHT)
+    run.mover.onRamp = false
+    run.mover.onGround = true
+    assert.equal(hands.keysFor(run, { keys: LEFT, touching: true }, false), LEFT)
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), LEFT)
+})
+
+test('after a fall back to the start, nothing moves until a finger is down again', () => {
+    const settings = clonePreset('easy')
+    const run = createRun(makeCourse('first-light', settings), settings)
+    const hands = createHands()
+    run.placed = null
+    assert.equal(hands.keysFor(run, { keys: 0, touching: true }, true), FORWARD)
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), FORWARD, 'one tap is enough')
+    assert.equal(hands.keysFor(run, { keys: JUMP, touching: true }, true), FORWARD | JUMP)
+    run.placed = 0
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), 0)
+    assert.equal(hands.keysFor(run, { keys: LEFT, touching: true }, false), FORWARD)
+})
+
 test('nothing moves before the first touch, and skis go forward while a button is held', () => {
     const settings = clonePreset('easy')
     const run = createRun(makeCourse('first-light', settings), settings)
@@ -182,5 +237,10 @@ test('nothing moves before the first touch, and skis go forward while a button i
     const ski = clonePreset('ski')
     const hills = createRun(makeCourse('open-hills', ski), ski)
     assert.equal(createHands().keysFor(hills, { keys: SKI, touching: true }, false), SKI | FORWARD)
-    assert.equal(createHands().keysFor(hills, { keys: 0, touching: true }, true), SKI | FORWARD)
+    const hands = createHands()
+    hills.phase = 'running'
+    assert.equal(hands.keysFor(hills, { keys: 0, touching: false }, true), 0, 'slid over the line untouched')
+    assert.equal(hands.keysFor(hills, { keys: 0, touching: true }, true), SKI | FORWARD)
+    hills.placed = 0
+    assert.equal(hands.keysFor(hills, { keys: 0, touching: false }, true), SKI | FORWARD, 'back at a checkpoint')
 })
