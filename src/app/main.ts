@@ -592,12 +592,26 @@ let stageNow: Stage | null = null
 let stageSince = -Infinity
 /** The second press of a double press lands on a screen that has only just come. It was meant for the last one. */
 const SETTLED_MS = 400
+const SAME_SPOT_PX = 40
+/** Where the press was that changed the screen. A press somewhere else is meant, however soon it comes. */
+let stagePress = { x: -Infinity, y: -Infinity }
+let lastPress = stagePress
+for (const type of ['pointerdown', 'pointerup'] as const) {
+    document.addEventListener(
+        type,
+        ({ clientX: x, clientY: y }) => {
+            lastPress = { x, y }
+        },
+        { capture: true },
+    )
+}
 for (const id of ['home', 'corners', 'watch']) {
     element(id).addEventListener(
         'click',
         (event) => {
             // A key or a controller presses what has the focus, which nobody hits by accident.
-            if (event.detail !== 0 && performance.now() - stageSince < SETTLED_MS) {
+            const away = Math.hypot(event.clientX - stagePress.x, event.clientY - stagePress.y)
+            if (event.detail !== 0 && away < SAME_SPOT_PX && performance.now() - stageSince < SETTLED_MS) {
                 event.stopPropagation()
             }
         },
@@ -610,6 +624,7 @@ const showStage = (stage: Stage): void => {
         // Nothing was pressed before the first one.
         stageSince = stageNow === null ? -Infinity : performance.now()
         stageNow = stage
+        stagePress = lastPress
     }
     playing = stage === 'run'
     if (stage === 'home') {
@@ -684,6 +699,7 @@ const onceMore = (): void => {
 /** The player pressed Play. */
 const start = (): void => {
     watched = null
+    watchedAbout = ''
     choices.met = true
     saveMet()
     session = makeSession(null, true)
@@ -807,6 +823,8 @@ const sayWatched = (time: string | null = null): void => {
 const watch = async (who: Against): Promise<void> => {
     asked += 1
     const mine = asked
+    // Play may still wait for its rival. It is this now.
+    home.wait(null)
     const settings = structuredClone(settingsOf(choices))
     const own = who === 'best' ? loadBest(choices.course, settings) : null
     let run: Pick<RivalRun, 'inputs'> | null = own
@@ -815,7 +833,8 @@ const watch = async (who: Against): Promise<void> => {
         const opening = playSheet.opening()
         run = await rivals.runOf(who, choices.course, settings)
         // Who closed the sheet in the meantime, or went on, does not want to watch any more.
-        if (mine !== asked || (viewing === null && (board !== boardNow() || playSheet.opening() !== opening))) {
+        const gone = board !== boardNow() || playSheet.opening() !== opening || document.hidden
+        if (mine !== asked || (viewing === null && gone)) {
             return
         }
     }
@@ -827,16 +846,14 @@ const watch = async (who: Against): Promise<void> => {
     }
     choices.met = true
     saveMet()
-    home.wait(null)
     const played = run
     session = makeSession(played === null ? makeGuide : () => playerOf(played), false)
     watched = one === BOT ? null : labelOf(one)
     watchedAbout = one.about
     restart()
     sayWatched()
-    for (const sheet of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) {
-        sheet.close()
-    }
+    // Only that one: the settings can be open over a pause.
+    document.querySelector<HTMLDialogElement>('.plays[open]')?.close()
     rivals.practice(choices.course, settings)
     if (pauseScreen.shown()) {
         // Paused while the run was on its way: it stands at its start until the player goes on.
@@ -901,6 +918,7 @@ const fadeIn = (): void => {
 const setScene = (): void => {
     const place = PLACES.find(({ id }) => id === choices.course)
     watched = null
+    watchedAbout = ''
     session = makeSession(makeGuide, false)
     restart()
     shownPlace = placeNow()

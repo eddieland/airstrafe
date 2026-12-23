@@ -326,12 +326,19 @@ const CASES: [string, () => Promise<void>][] = [
             assert.match(await line(page), /^First time\? Watch/u)
             await page.tap('.line')
             await page.waitForSelector('[data-note="watching the bot"]')
-            await page.tap('[aria-label="The next course"]')
+            // At once: only the second of a double press is not meant.
+            await page.evaluate(() => {
+                const next = document.querySelector('[aria-label="The next course"]')
+                const { x = 0, y = 0 } = next?.getBoundingClientRect() ?? {}
+                const at = { bubbles: true, detail: 1, clientX: x + 20, clientY: y + 20 }
+                next?.dispatchEvent(new MouseEvent('click', at))
+            })
             await page.waitForFunction(() => document.querySelectorAll('.step strong')[1]?.textContent === 'Long Water')
             await page.tap('.watch-play')
             await page.waitForSelector('#watch', { state: 'hidden' })
             await page.waitForSelector('[data-note="ghost: the bot"]')
             await page.waitForSelector('[data-button="menu"]')
+            assert.doesNotMatch(await page.locator('.hint').innerText(), /how it is done/u, 'the hints are for the player')
             await page.reload()
             await page.waitForSelector('html[data-ready="1"]')
             assert.equal(await title(page), 'Long Water', 'played is chosen')
@@ -370,6 +377,41 @@ const CASES: [string, () => Promise<void>][] = [
             assert.equal(await line(page), 'The bot shows the way')
             await page.tap('#home .play')
             await page.waitForSelector('[data-note="ghost: the bot"]')
+            await page.context().close()
+        },
+    ],
+    [
+        'nothing starts late, and Play never stays stuck',
+        async () => {
+            const page = await open(PHONE)
+            await page.evaluate(() => {
+                localStorage.setItem('airstrafe/met/1', '1')
+                localStorage.setItem('airstrafe/choices/1', '{"against":"alien"}')
+            })
+            let here = (): void => {}
+            const held = new Promise<void>((done) => {
+                here = done
+            })
+            await page.route('**/ladder/plans/**', async (route) => {
+                await held
+                await route.continue()
+            })
+            await page.reload()
+            await page.waitForSelector('html[data-ready="1"]')
+            await page.tap('#home .play')
+            await page.waitForFunction(() => /gets ready/u.test(document.querySelector('#home .play')?.textContent ?? ''))
+            await page.tap('.watch-door')
+            await page.locator('[aria-label="Watch Sable"]:enabled').waitFor()
+            await page.evaluate(() => {
+                document.querySelector<HTMLElement>('[aria-label="Watch Sable"]')?.click()
+                document.querySelector<HTMLDialogElement>('.plays')?.close()
+            })
+            here()
+            await page.waitForTimeout(1500)
+            assert.ok(await page.locator('#home').isVisible(), 'nobody asked for a run any more')
+            assert.equal(await page.locator('#home .play').innerText(), 'Play')
+            await page.tap('#home .play')
+            await page.waitForSelector('[data-note="ghost: Alien"]')
             await page.context().close()
         },
     ],

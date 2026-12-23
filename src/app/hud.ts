@@ -185,7 +185,7 @@ export const createHud = (root: HTMLElement): Hud => {
             // Somebody from the board does it their way, which the hints would only argue with.
             const hinted = watching === null || watching === THE_BOT
             const ready = countIn > 0 ? readyKey(run) : 0
-            const theirs = run.timeMs < ABOUT_SHOWN_MS ? state.about : ''
+            const theirs = isBot && run.timeMs < ABOUT_SHOWN_MS ? state.about : ''
             hint.textContent =
                 countIn > 0 ? readyHint(hand, ready) : theirs !== '' || !hinted ? theirs : hintFor(run, state)
             count.textContent = countIn > 0 ? String(countIn) : ''
