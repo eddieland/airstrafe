@@ -12,6 +12,7 @@
     "check": "npm run typecheck && npm test",
     "measure": "node tools/measure.ts",
     "shots": "node tools/shots.ts",
+    "phone": "node tools/phone.ts",
     "verify": "npm run check && npm run build"
   },
   "dependencies": {

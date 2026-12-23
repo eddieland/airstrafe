@@ -1,7 +1,10 @@
 import { clamp, createRandom } from '../core/math.ts'
 
 export interface Sound {
+    /** Has to be called from a tap, a click or a key: browsers stay silent until then. */
     start: () => void
+    /** The page went away. The next `start` brings it back. */
+    rest: () => void
     update: (speed: number, onRamp: boolean) => void
     chime: (hz: number) => void
     toggle: () => void
@@ -51,6 +54,9 @@ export const createSound = (): Sound => {
             master.connect(context.destination)
             wind = layer(context, noise, master, 'bandpass')
             scrape = layer(context, noise, master, 'lowpass')
+        },
+        rest() {
+            void context?.suspend()
         },
         update(speed, onRamp) {
             if (context === null || wind === null || scrape === null) {

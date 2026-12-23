@@ -36,3 +36,43 @@ export const saveBest = (recording: Recording): void => {
         // Storage full or refused: the run still counts, it is only not kept.
     }
 }
+
+/** How a player likes the buttons on their own phone. */
+export interface TouchChoices {
+    oneThumb: boolean
+    dragSpeed: number
+    size: number
+    opacity: number
+}
+
+const TOUCH_KEY = 'airstrafe/touch/1'
+
+export const loadTouch = (): TouchChoices => {
+    const choices: TouchChoices = { oneThumb: false, dragSpeed: 1, size: 1, opacity: 0.6 }
+    try {
+        const saved: unknown = JSON.parse(localStorage.getItem(TOUCH_KEY) ?? 'null')
+        if (typeof saved !== 'object' || saved === null) {
+            return choices
+        }
+        const within = (key: string, low: number, high: number, fallback: number): number => {
+            const value: unknown = Reflect.get(saved, key)
+            return typeof value === 'number' && value >= low && value <= high ? value : fallback
+        }
+        return {
+            oneThumb: Reflect.get(saved, 'oneThumb') === true,
+            dragSpeed: within('dragSpeed', 0.4, 2.5, choices.dragSpeed),
+            size: within('size', 0.7, 1.5, choices.size),
+            opacity: within('opacity', 0.2, 1, choices.opacity),
+        }
+    } catch {
+        return choices
+    }
+}
+
+export const saveTouch = (choices: TouchChoices): void => {
+    try {
+        localStorage.setItem(TOUCH_KEY, JSON.stringify(choices))
+    } catch {
+        // Not kept, and asked for again next time.
+    }
+}
