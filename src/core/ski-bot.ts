@@ -9,7 +9,7 @@ const LOOK_AHEAD_S = 3
 const LOOK_STEP_S = 0.06
 
 /** The slope, along the way it is going, where coasting would come down. Positive rises. */
-const slopeAtLanding = (run: Run, judgeS: number): number => {
+export const slopeAtLanding = (run: Run, judgeS: number): number => {
     const { terrain } = run.course
     if (terrain === null) {
         return 0

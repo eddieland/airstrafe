@@ -7,7 +7,8 @@ import type { Hand } from './words.ts'
 
 export interface HudState {
     keys: number
-    isBot: boolean
+    /** Who is being watched, or null when the player plays. */
+    watching: string | null
     ghost: string
     hand: Hand
     /** The run stands still until the player touches something. */
@@ -21,7 +22,8 @@ export interface Hud {
     /** Returns the keys the coach wants held right now, and is not getting. */
     update: (run: Run, now: HudState) => number
     split: (timeMs: number, deltaMs: number | null, against: string) => void
-    finish: (run: Run, isBest: boolean, hand: Hand) => void
+    /** `next` is who to beat after this run, if anybody. */
+    finish: (run: Run, isBest: boolean, hand: Hand, next: { name: string; timeMs: number | null } | null) => void
     /** Say what went wrong just before the fall. */
     fell: () => void
     clear: () => void
@@ -92,6 +94,9 @@ const wantedKeys = (run: Run): number => {
     return climbing && mover.onGround ? JET : SKI
 }
 
+/** The bot that shows how it is done, as the hints say it. */
+export const THE_BOT = 'the bot'
+
 export const createHud = (root: HTMLElement): Hud => {
     const part = (name: string): HTMLElement => {
         const element = document.createElement('div')
@@ -161,12 +166,15 @@ export const createHud = (root: HTMLElement): Hud => {
             banner.textContent = ''
         },
         update(run, state) {
-            const { keys, isBot, ghost, hand, waiting } = state
+            const { keys, watching, ghost, hand, waiting } = state
+            const isBot = watching !== null
             const v = run.mover.velocity
             clock.textContent = clockText(run.timeMs)
-            clock.dataset['note'] = isBot ? 'watching the bot' : ghost && `ghost: ${ghost}`
+            clock.dataset['note'] = isBot ? `watching ${watching}` : ghost && `ghost: ${ghost}`
             speed.textContent = Math.hypot(v.x, v.z).toFixed(0)
-            hint.textContent = waiting ? GO_ON[hand] : hintFor(run, state)
+            // Somebody from the board does it their way, which the hints would only argue with.
+            const hinted = watching === null || watching === THE_BOT
+            hint.textContent = waiting ? GO_ON[hand] : hinted ? hintFor(run, state) : ''
             split.hidden = performance.now() > splitUntil
             pad.hidden = isBot || hand !== 'keys'
             for (const { lamp, bit } of lamps) {
@@ -188,9 +196,14 @@ export const createHud = (root: HTMLElement): Hud => {
                 deltaMs === null ? clockText(timeMs) : `${sign}${(deltaMs / 1000).toFixed(2)} on ${against}`
             split.className = `split ${deltaMs !== null && deltaMs > 0 ? 'behind' : 'ahead'}`
         },
-        finish(run, isBest, hand) {
+        finish(run, isBest, hand, next) {
             const falls = run.falls === 0 ? 'no falls' : `${run.falls} ${run.falls === 1 ? 'fall' : 'falls'}`
-            banner.textContent = `${clockText(run.timeMs)}  ${falls}${isBest ? '  new best' : ''}  ${AGAIN[hand]}`
+            const ahead =
+                next === null || next.timeMs === null
+                    ? ''
+                    : `\n${next.name} is ${((run.timeMs - next.timeMs) / 1000).toFixed(2)} s ahead`
+            const best = isBest ? '  new best' : ''
+            banner.textContent = `${clockText(run.timeMs)}  ${falls}${best}  ${AGAIN[hand]}${ahead}`
         },
         fell() {
             const why = performance.now() < adviceUntil + 1500 ? advice : ''

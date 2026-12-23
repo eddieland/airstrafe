@@ -1,7 +1,7 @@
 import './style.css'
 import './sparks.css'
 import type { Course } from '../core/course.ts'
-import { clamp, stepsFromRadians, vec } from '../core/math.ts'
+import { angleBetween, clamp, stepsFromRadians, vec } from '../core/math.ts'
 import { BACK, FORWARD, JET, JUMP, LEFT, RESPAWN, RIGHT, SKI } from '../core/move.ts'
 import type { Input } from '../core/move.ts'
 import { makeBot, makeCourse, playBot } from '../core/play.ts'
@@ -13,13 +13,16 @@ import type { PresetId, Settings } from '../core/settings.ts'
 import { createControllerReader, findController, LOOK_DEG_PER_S } from '../input/gamepad.ts'
 import type { ButtonId } from '../input/pad.ts'
 import { createHands, DRAG_DEG_PER_PX, DRAG_PITCH_SHARE, helpTurn } from '../input/steer.ts'
-import { createHud } from './hud.ts'
+import type { PersonId } from '../ladder/people.ts'
+import { createHud, THE_BOT } from './hud.ts'
 import { createMenu } from './menu.ts'
 import type { Choices } from './menu.ts'
 import { createView } from './scene.ts'
+import { createRivals } from './rivals.ts'
+import type { RivalRun } from './rivals.ts'
 import { createSound } from './sound.ts'
 import { createSparks, sparkUse } from './sparks.ts'
-import { loadBest, loadTouch, saveBest, saveTouch } from './store.ts'
+import { boardKey, loadBest, loadTouch, saveBest, saveTouch } from './store.ts'
 import { createTouchLayer } from './touch.ts'
 import type { Hand } from './words.ts'
 
@@ -56,11 +59,11 @@ const hud = createHud(element('hud'))
 const sound = createSound()
 const sparks = createSparks(view.scene, element('hud'), sound)
 
-interface Rival {
-    label: string
-    inputs: number[]
-    splitsMs: number[]
+interface Rival extends RivalRun {
+    /** It starts its clock with the player's, however long it takes before the line. */
+    waits: boolean
 }
+type Bot = (run: Run) => Input
 
 /** Everything that belongs to the course being played. Made again when the course or a setting changes. */
 interface Session {
@@ -72,28 +75,39 @@ interface Session {
     /** The run to race: found once, then replayed from its inputs at every restart. */
     rival: Rival | null
     ghost: { run: Run; next: () => boolean } | null
-    bot: ((run: Run) => Input) | null
+    /** Who plays in the player's place, and how to make them again for the next run. */
+    bot: Bot | null
+    makeBot: (() => Bot) | null
     wallMs: number
     /** Left for the menu in the middle of a run, which can go on. */
     paused: boolean
 }
 
+/** Somebody from the board, chosen to race, on the board they were chosen on. */
+let raced: { id: PersonId; board: string; run: RivalRun } | null = null
+const racedNow = (settings: Settings): typeof raced =>
+    raced !== null && sparks.use() === null && raced.board === boardKey(choices.course, settings) ? raced : null
+
 const findRival = (settings: Settings): Rival | null => {
     if (sparks.use() !== null) {
         // Only your own best with these sparks. The bot's ghost would be one more light among them.
         const own = sparks.best(settings)
-        return own === null ? null : { label: 'your best', ...own }
+        return own === null ? null : { label: 'your best', waits: false, ...own }
+    }
+    const chosen = racedNow(settings)
+    if (chosen !== null) {
+        return { ...chosen.run, waits: true }
     }
     const best = loadBest(choices.course, settings)
     if (best !== null) {
-        return { label: 'your best', inputs: best.inputs, splitsMs: best.splitsMs }
+        return { label: 'your best', inputs: best.inputs, splitsMs: best.splitsMs, waits: false }
     }
     // Nobody has finished yet: the bot shows the way. Take its first clean run.
-    let rival: Rival = { label: 'the bot', inputs: [], splitsMs: [] }
+    let rival: Rival = { label: THE_BOT, inputs: [], splitsMs: [], waits: false }
     for (let seed = 1; seed <= 12; seed += 1) {
         const inputs: number[] = []
         const run = playBot(choices.course, settings, 'expert', seed, { limitS: 120, inputs })
-        rival = { label: 'the bot', inputs, splitsMs: run.splitsMs }
+        rival = { label: THE_BOT, inputs, splitsMs: run.splitsMs, waits: false }
         if (run.phase === 'finished' && run.falls === 0) {
             break
         }
@@ -106,10 +120,14 @@ const makeGhost = ({ course, settings, rival }: Pick<Session, 'course' | 'settin
         return null
     }
     const run = createRun(course, settings)
-    return { run, next: replay(rival.inputs, createRunner(course, settings), run) }
+    const next = replay(rival.inputs, createRunner(course, settings), run)
+    while (rival.waits && run.phase === 'ready' && next()) {
+        // Up to the line, where it waits.
+    }
+    return { run, next }
 }
 
-const makeSession = (bot: Session['bot']): Session => {
+const makeSession = (makeBotNow: Session['makeBot']): Session => {
     const settings = structuredClone(choices.settings)
     const course = makeCourse(choices.course, settings)
     view.showCourse(course)
@@ -125,7 +143,8 @@ const makeSession = (bot: Session['bot']): Session => {
         inputs: [],
         rival,
         ghost: makeGhost({ course, settings, rival }),
-        bot,
+        bot: makeBotNow?.() ?? null,
+        makeBot: makeBotNow,
         wallMs: steppingOf(settings).wallMs,
         paused: false,
     }
@@ -134,7 +153,26 @@ const makeSession = (bot: Session['bot']): Session => {
 const botAsked = params.get('bot')
 const seedAsked = Number(params.get('seed') ?? 1)
 const skillAsked = botAsked === 'beginner' || botAsked === 'regular' ? botAsked : 'expert'
-let session = makeSession(botAsked === null ? null : sparks.steer(makeBot(choices.settings, skillAsked, seedAsked)))
+/** The bot that shows how it is done, sparks included. */
+const makeGuide = (): Bot => sparks.steer(makeBot(choices.settings, skillAsked, seedAsked))
+
+/** Plays a run from the board, step by step. */
+const playerOf = ({ inputs }: RivalRun): Bot => {
+    const steps: Input[] = []
+    for (let i = 0; i + 2 < inputs.length; i += 3) {
+        const input = { yaw: inputs[i + 1] ?? 0, keys: inputs[i + 2] ?? 0 }
+        for (let n = inputs[i] ?? 0; n > 0; n -= 1) {
+            steps.push(input)
+        }
+    }
+    return ({ tick }) => steps[tick] ?? { yaw: steps.at(-1)?.yaw ?? 0, keys: 0 }
+}
+let session = makeSession(botAsked === null ? null : makeGuide)
+/**
+ * Who from the board is being watched. The camera then looks where they go and not where they look: Alien's view jumps
+ * at every step, and nobody could watch that.
+ */
+let watched: string | null = null
 
 const LEVEL = -0.12
 const DEGREE = Math.PI / 180
@@ -147,6 +185,9 @@ let sent = 0
 let playing = false
 /** A run that begins again under a thumb waits for the thumb: nobody can press the moment a menu goes away. */
 let waiting = false
+/** Whether this run has gone on for long enough to count as practice for everybody. */
+let counted = false
+const COUNTS_AFTER_MS = 5000
 let owedMs = 0
 let roll = 0
 let widen = 0
@@ -156,11 +197,11 @@ const eye = vec(0, 0, 0)
 const ghostAt = vec(0, 0, 0)
 
 const restart = (): void => {
-    const { bot } = session
     session.run = createRun(session.course, session.settings)
     session.inputs = []
     session.ghost = makeGhost(session)
-    session.bot = bot === null ? null : sparks.steer(makeBot(session.settings, skillAsked, seedAsked))
+    session.bot = session.makeBot?.() ?? null
+    counted = false
     sparks.restart(session.run)
     view.clearGhost()
     hud.clear()
@@ -205,6 +246,7 @@ const keysHeld = (run: Run): number => {
     return keys | hands.keysFor(run, held, now === 'thumb', yaw)
 }
 
+const WATCH_EASE_MS = 90
 /** One step of the simulation, and what follows from it. */
 const tick = (yawNow: number): void => {
     const { run, ghost, rival } = session
@@ -229,7 +271,10 @@ const tick = (yawNow: number): void => {
     }
     keys &= ~RESPAWN
     if (session.bot !== null) {
-        yaw = (input.yaw / 65_536) * 2 * Math.PI
+        const { x, z } = run.mover.velocity
+        const looks = watched === null || Math.hypot(x, z) < 60
+        const goal = looks ? (input.yaw / 65_536) * 2 * Math.PI : Math.atan2(-x, -z)
+        yaw += angleBetween(yaw, goal) * (watched === null ? 1 : Math.min(1, session.wallMs / WATCH_EASE_MS))
     }
     record(session.inputs, input)
     session.step(run, input)
@@ -240,7 +285,13 @@ const tick = (yawNow: number): void => {
     }
     if (ghost !== null) {
         Object.assign(ghostBefore, ghost.run.mover.position)
-        ghost.next()
+        if (rival?.waits !== true || (run.phase !== 'ready' && run.news !== 'start')) {
+            ghost.next()
+        }
+    }
+    if (!counted && session.bot === null && run.timeMs > COUNTS_AFTER_MS) {
+        counted = true
+        rivals.playerRan(choices.course)
     }
     if (run.news === 'checkpoint' || run.news === 'finish') {
         const split = run.splitsMs.at(-1) ?? 0
@@ -268,9 +319,12 @@ const tick = (yawNow: number): void => {
                 saveBest({ course: choices.course, settings, timeMs, splitsMs, inputs: [...inputs] })
             }
             // It is the one to beat from the next restart, storage or no storage.
-            session.rival = { label: 'your best', inputs: [...inputs], splitsMs }
+            if (racedNow(settings) === null) {
+                session.rival = { label: 'your best', inputs: [...inputs], splitsMs, waits: false }
+            }
         }
-        hud.finish(run, isBest, hand())
+        const next = timed && session.bot === null ? rivals.next(choices.course, session.settings, run.timeMs) : null
+        hud.finish(run, isBest, hand(), next)
     }
 }
 
@@ -417,7 +471,7 @@ const frame = (elapsedMs: number): void => {
     const now = hand()
     const wanted = hud.update(run, {
         keys: sent,
-        isBot: session.bot !== null,
+        watching: session.bot === null ? null : (watched ?? THE_BOT),
         ghost: rival?.label ?? '',
         hand: now,
         waiting,
@@ -464,6 +518,9 @@ const keyBit = (code: string): number => {
 }
 
 const setPlaying = (on: boolean): void => {
+    if (on) {
+        rivals.rest()
+    }
     session.paused = !on && playing && session.run.phase !== 'finished' && session.run.tick > 0
     playing = on
     keys = 0
@@ -492,7 +549,8 @@ const captureMouse = (): void => {
 }
 
 const play = (bot: boolean): void => {
-    session = makeSession(bot ? sparks.steer(makeBot(choices.settings, skillAsked, seedAsked)) : null)
+    watched = null
+    session = makeSession(bot ? makeGuide : null)
     restart()
     waiting = false
     begin()
@@ -546,10 +604,69 @@ const peek = (): void => {
     }, PEEK_MS)
 }
 
+const rivals = createRivals(() => menu.refreshBoard())
+/** Practice waits until the sliders rest. */
+let choseTimer: ReturnType<typeof setTimeout> | undefined
+const CHOSE_MS = 400
+
+const fetchRun = async (id: PersonId): Promise<RivalRun | null> =>
+    rivals.runOf(id, choices.course, structuredClone(choices.settings))
+/** Whether what was pressed can still start: a run takes a moment to come, and the player goes on pressing. */
+const stillWanted = (board: string): boolean =>
+    board === boardKey(choices.course, choices.settings) &&
+    choices.sparks === null &&
+    !playing &&
+    !document.hidden &&
+    document.querySelector('dialog[open]') === null
+/** The player pressed to race somebody. Their run is played again first, which takes a moment. */
+const race = async (id: PersonId): Promise<void> => {
+    const board = boardKey(choices.course, choices.settings)
+    const run = await fetchRun(id)
+    if (run !== null && stillWanted(board)) {
+        raced = { id, board, run }
+        choices.showGhost = true
+        play(false)
+    }
+}
+const raceSelf = (): void => {
+    raced = null
+    choices.showGhost = true
+    play(false)
+}
+const watch = async (id: PersonId): Promise<void> => {
+    const board = boardKey(choices.course, choices.settings)
+    const run = await fetchRun(id)
+    if (run !== null && stillWanted(board)) {
+        session = makeSession(() => playerOf(run))
+        watched = run.label
+        restart()
+        waiting = false
+        begin()
+    }
+}
+
 const menu = createMenu(element('menu'), choices, {
     play,
     resume,
     canResume,
+    race,
+    raceSelf,
+    watch,
+    // The times on it are of runs against the clock alone.
+    hasBoard: () => choices.sparks === null,
+    board: () => ({
+        rows: rivals.rows(choices.course, choices.settings),
+        next: rivals.next(choices.course, choices.settings),
+        raced: racedNow(choices.settings)?.id ?? null,
+    }),
+    chose: () => {
+        clearTimeout(choseTimer)
+        choseTimer = setTimeout(() => {
+            if (!playing && choices.sparks === null && params.get('at') === null) {
+                rivals.practice(choices.course, structuredClone(choices.settings))
+            }
+        }, CHOSE_MS)
+    },
     hand,
     touchChanged: peek,
 })

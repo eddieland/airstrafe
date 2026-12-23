@@ -1,7 +1,8 @@
 /**
  * Film the bot, frame by frame, however slowly this machine draws:
  * `node tools/film.ts <folder> "course=first-light&sparks=guide&bot=beginner&seed=2" [--from 2] [--to 14] [--fps 30]
- * [--size 667x331] [--quiet] [--desk]`. It writes numbered pictures. The page runs on a clock that this script moves.
+ * [--size 667x331] [--quiet] [--desk] [--watch Alien]`. It writes numbered pictures. The page runs on a clock that this
+ * script moves. With --watch it is somebody from the board, after a year of practice.
  */
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -52,11 +53,27 @@ await page.addInitScript(() => {
     })
 })
 const advance = (ms: number): Promise<void> => page.evaluate(`advance(${ms})`)
+await page.addInitScript(() => {
+    const world = { seed: 7, since: Math.floor(Date.now() / 86_400_000) - 365, runs: {} }
+    localStorage.setItem('airstrafe/world/1', JSON.stringify(world))
+})
 await page.goto(`${address}?gl=1&${query}`)
 await page.getByText('Watch the bot').waitFor()
 await advance(16)
-const watch = page.getByText('Watch the bot')
-await (process.argv.includes('--desk') ? watch.click() : watch.tap())
+const press = async (text: string): Promise<void> => {
+    const button = page.getByRole('button', { name: text }).first()
+    await (process.argv.includes('--desk') ? button.click() : button.tap())
+}
+const watched = argument('watch', '')
+if (watched === '') {
+    await press('Watch the bot')
+} else {
+    // Their best is there once all the practice is done.
+    await page.waitForSelector('.board[data-busy="false"]', { state: 'attached', timeout: 120_000 })
+    await page.locator('.board-row', { hasText: watched }).click()
+    await press(`Watch ${watched}`)
+    await page.waitForSelector('#menu', { state: 'hidden' })
+}
 if (process.argv.includes('--quiet')) {
     // For someone who is to say what the picture alone tells them.
     await page.addStyleTag({ content: '.hint, .split { visibility: hidden }' })
