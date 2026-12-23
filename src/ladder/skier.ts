@@ -15,8 +15,8 @@ const FIDGET_S = 0.7
 
 /**
  * A skier with a person's limits. What practice teaches here is when to jet. `plan` is how often they wait for the
- * moment it pays, off a crest and going up, where a beginner just holds it. `habit` takes the skis off now and then, and
- * whoever is not calm shakes while ahead of their best.
+ * moment it pays, off a crest and going up, where a beginner just holds it. `habit` takes the skis off now and then,
+ * and whoever is not calm shakes while ahead of their best.
  */
 export const createPersonSkier = (
     { hands, style, habit, plan }: { hands: Hands; style: Style; habit: number; plan: number },

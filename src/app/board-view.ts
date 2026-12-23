@@ -4,7 +4,7 @@ import type { Row } from './rivals.ts'
 
 export interface BoardActions {
     race: (id: PersonId) => Promise<void>
-    /** Back to your own best as the ghost. */
+    /** Back to your own best as the ghost, or to the bot before there is one. */
     raceSelf: () => void
     watch: (id: PersonId) => Promise<void>
 }
@@ -129,9 +129,9 @@ export const createBoardView = ({ race, raceSelf, watch }: BoardActions): BoardV
             const line = make(id === null ? 'div' : 'button', '', 'board-row')
             line.append(make('strong', name), drawCurve(row.curve), make('span', timeOf(row)))
             item.append(line)
-            if (id === null && raced !== null && row.timeMs !== null) {
+            if (id === null && raced !== null) {
                 const back = make('div', '', 'board-do')
-                const button = make('button', 'Race yourself')
+                const button = make('button', row.timeMs === null ? 'Race the bot' : 'Race yourself')
                 button.addEventListener('click', raceSelf)
                 back.append(button)
                 item.append(back)

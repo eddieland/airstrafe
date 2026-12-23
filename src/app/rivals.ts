@@ -53,6 +53,7 @@ export const createRivals = (changed: () => void): Rivals => {
     const boards = new Map<string, Map<PersonId, Attempt[]>>()
     /** Who waits for a run from the worker. Null tells them that it will not come. */
     const ghosts = new Map<string, ((run: number[] | null) => void)[]>()
+    let dead = false
     const answer = (name: string, run: number[] | null): void => {
         const waiting = ghosts.get(name) ?? []
         ghosts.delete(name)
@@ -93,6 +94,7 @@ export const createRivals = (changed: () => void): Rivals => {
         }
     })
     worker.addEventListener('error', () => {
+        dead = true
         for (const name of ghosts.keys()) {
             answer(name, null)
         }
@@ -211,7 +213,7 @@ export const createRivals = (changed: () => void): Rivals => {
             }
             const tries = [...triesOf(person, course, settings)]
             const best = bestOf(tries)
-            if (best === null) {
+            if (best === null || dead) {
                 return null
             }
             const board = boardKey(course, settings)

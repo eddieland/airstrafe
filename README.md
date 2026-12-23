@@ -172,7 +172,7 @@ to race them as a ghost or to watch them.
 - **They practice when you do:** a little every day since your first visit, and a little for every run you make. It
   sticks slowly, with plateaus and bad days, and part of it carries over to the other courses.
 - **Talent is a ceiling** that practice approaches and never passes, which a test checks over random people, seeds and
-  amounts. Pip and Dozer soon stop getting better. Moss and Juno start as badly and end near Sable.
+  amounts. Pip and Dozer soon stop getting better. Moss starts as badly, Juno not much better, and both end near Sable.
 - **It is all worked out in your browser** from one random number, the date and your count of runs, and kept there. No
   server. The same number, days and runs give the same board.
 

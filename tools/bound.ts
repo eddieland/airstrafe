@@ -57,6 +57,8 @@ const pullTight = (lines: readonly Crossing[], guess: Spot[]): Spot[] => {
  * The least distance over the ground from a start past every crossing line of the course in order, which is all
  * that a run is checked for. It starts with the last crossing alone and adds the one missed by most, until none is
  * missed. Crossings left out can only make it shorter, so it is never too long for that reason.
+ * Checked against another solver for starts within 2,000 units of the middle. Far outside, pulling one spot at a time
+ * can stick, and the way comes out too long.
  */
 export const shortest = ({ line, startZone }: Course, start: Spot): number => {
     const all = line.flatMap(({ at, heading }) => {

@@ -120,7 +120,8 @@ test('a run of anybody plays again as a ghost, to the same time and with no way 
     for (const preset of ['easy', 'source'] as const) {
         for (const id of ['pip', 'moss', 'dozer', 'vex']) {
             for (const seed of [1, 2, 3, 4]) {
-                const who = { seed, courseId: 'first-light', settings: clonePreset(preset), person: person(id) } as const
+                const settings = clonePreset(preset)
+                const who = { seed, courseId: 'first-light', settings, person: person(id) } as const
                 const course = makeCourse(who.courseId, who.settings)
                 const tries: Attempt[] = Array.from({ length: 6 }, () => ({
                     runs: 30,
