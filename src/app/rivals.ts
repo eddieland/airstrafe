@@ -33,8 +33,8 @@ export interface RivalRun {
 export interface Rivals {
     /** Fastest first; who has not finished comes last. */
     rows: (course: CourseId, settings: Settings) => Row[]
-    /** The one just ahead of the player. */
-    next: (course: CourseId, settings: Settings) => Row | null
+    /** The one just ahead of the player, whose time is their best, or this one if it is better or the first. */
+    next: (course: CourseId, settings: Settings, justNowMs?: number) => Row | null
     /** Everybody catches up on practice for this course. Call it when the menu shows, and after a run. */
     practice: (course: CourseId, settings: Settings) => void
     /** The player plays now, so nobody else does: a phone has better things to do. */
@@ -51,7 +51,15 @@ const PLAN_FILES = import.meta.glob<PlanFile>('../ladder/plans/*.json', { import
 export const createRivals = (changed: () => void): Rivals => {
     const world = loadWorld()
     const boards = new Map<string, Map<PersonId, Attempt[]>>()
-    const ghosts = new Map<string, (run: number[]) => void>()
+    /** Who waits for a run from the worker. Null tells them that it will not come. */
+    const ghosts = new Map<string, ((run: number[] | null) => void)[]>()
+    const answer = (name: string, run: number[] | null): void => {
+        const waiting = ghosts.get(name) ?? []
+        ghosts.delete(name)
+        for (const tell of waiting) {
+            tell(run)
+        }
+    }
     const plans = new Map<string, PlanFile>()
     const asked = new Set<string>()
     const keptBoards = new Set<string>()
@@ -69,9 +77,7 @@ export const createRivals = (changed: () => void): Rivals => {
     const worker = new Worker(new URL('ladder-worker.ts', import.meta.url), { type: 'module' })
     worker.addEventListener('message', ({ data }: MessageEvent<Told>) => {
         if (data.kind === 'ghost') {
-            const name = `${data.board}/${data.id}/${data.number}`
-            ghosts.get(name)?.(data.inputs)
-            ghosts.delete(name)
+            answer(`${data.board}/${data.id}/${data.number}`, data.inputs)
             return
         }
         const tries = boards.get(data.board)?.get(data.id)
@@ -84,6 +90,11 @@ export const createRivals = (changed: () => void): Rivals => {
                 saveBoard(data.board, world.seed, board)
             }
             changed()
+        }
+    })
+    worker.addEventListener('error', () => {
+        for (const name of ghosts.keys()) {
+            answer(name, null)
         }
     })
     const runsOf = (person: Person, course: CourseId): number => {
@@ -139,12 +150,12 @@ export const createRivals = (changed: () => void): Rivals => {
 
     return {
         rows,
-        next: (course, settings) => {
+        next: (course, settings, justNowMs) => {
             const all = rows(course, settings)
-            const mine = all.find(({ id }) => id === null)?.timeMs ?? null
+            const best = Math.min(all.find(({ id }) => id === null)?.timeMs ?? Infinity, justNowMs ?? Infinity)
             return justAhead(
                 all.filter(({ id }) => id !== null),
-                mine,
+                best === Infinity ? null : best,
             )
         },
         practice(course, settings) {
@@ -178,6 +189,11 @@ export const createRivals = (changed: () => void): Rivals => {
             ask({ kind: 'practice', board: '', courseId: 'first-light', settings: PRESETS.easy, seed: 0, people: [] })
         },
         playerRan(course) {
+            // Another tab may have counted since.
+            const kept = loadWorld()
+            if (kept.seed === world.seed) {
+                world.runs = kept.runs
+            }
             world.runs[course] = (world.runs[course] ?? 0) + 1
             saveWorld(world)
         },
@@ -200,11 +216,12 @@ export const createRivals = (changed: () => void): Rivals => {
             }
             const board = boardKey(course, settings)
             const number = tries.indexOf(best)
-            const inputs = await new Promise<number[]>((resolve) => {
-                ghosts.set(`${board}/${id}/${number}`, resolve)
+            const inputs = await new Promise<number[] | null>((resolve) => {
+                const name = `${board}/${id}/${number}`
+                ghosts.set(name, [...(ghosts.get(name) ?? []), resolve])
                 ask({ kind: 'ghost', board, courseId: course, settings, seed: world.seed, id, tries, number })
             })
-            return { label: person.name, inputs, splitsMs: best.splitsMs }
+            return inputs === null ? null : { label: person.name, inputs, splitsMs: best.splitsMs }
         },
     }
 }

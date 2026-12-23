@@ -92,7 +92,7 @@ while (performance.now() < until) {
 }
 
 process.stdout.write(
-    '| Course | Preset | Expert, median | Alien | Ahead by | Nobody is under | Speed over the line | In the air ' +
+    '| Course | Preset | Expert, median | Alien | Ahead by | Not under, from its start | Speed over the line | In the air ' +
         '| Ramps never touched |\n',
 )
 process.stdout.write('| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n')
@@ -105,14 +105,14 @@ for (const [courseId, preset] of chosen) {
     const course = makeCourse(courseId, settings)
     const run = createRun(course, settings)
     const next = replay(unpackSteps(best.steps), createRunner(course, settings), run)
-    let entry: { speed: number; rise: number; y: number } | null = null
+    let entry: { x: number; y: number; z: number; speed: number; rise: number } | null = null
     let steps = 0
     let flying = 0
     const touched = new Set<string>()
     while (next()) {
         const { velocity: v, position: p, onRamp, onGround, rampPiece } = run.mover
         if (run.phase !== 'ready') {
-            entry ??= { speed: Math.hypot(v.x, v.z), rise: v.y, y: p.y }
+            entry ??= { speed: Math.hypot(v.x, v.z), rise: v.y, ...p }
             steps += 1
             flying += onRamp || onGround ? 0 : 1
             if (onRamp && rampPiece !== null) {
@@ -128,6 +128,7 @@ for (const [courseId, preset] of chosen) {
         .map(({ timeMs }) => timeMs)
         .toSorted((a, b) => a - b)
     const expert = times[Math.floor(times.length / 2)] ?? 0
+    const bound = boundMs(course, settings, entry)
     const isSurf = settings.ski === null
     const cells = [
         courseId,
@@ -135,7 +136,7 @@ for (const [courseId, preset] of chosen) {
         `${(expert / 1000).toFixed(2)} s`,
         `${(run.timeMs / 1000).toFixed(2)} s`,
         `${((1 - run.timeMs / expert) * 100).toFixed(0)}%`,
-        isSurf ? `${(boundMs(course, settings, entry) / 1000).toFixed(1)} s` : '',
+        bound === null ? '' : `${(Math.floor(bound / 100) / 10).toFixed(1)} s`,
         entry.speed.toFixed(0),
         `${((flying / steps) * 100).toFixed(0)}%`,
         isSurf

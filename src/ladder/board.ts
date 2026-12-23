@@ -23,7 +23,10 @@ export interface Attempt {
 /** Nobody goes on for longer than this. */
 const GIVE_UP_S = 150
 
-/** Play the try with this number. The same person, world, practice and number is the same run, input for input. */
+/**
+ * Play the try with this number. The same person, world, practice and number is the same run, input for input. A fall
+ * back to the start begins the clock and the inputs again, so the inputs are those of the run that was timed.
+ */
 export const attempt = (
     { person, seed, course, settings }: { person: Person; seed: number; course: Course; settings: Settings },
     runs: number,
@@ -37,7 +40,7 @@ export const attempt = (
     const play =
         settings.ski === null
             ? createPersonSurfer(who, luck, { bestSplitsMs })
-            : createPersonSkier({ ...who, plan: gifts.plan }, luck)
+            : createPersonSkier({ ...who, plan: gifts.plan }, luck, { bestSplitsMs })
     const run = createRun(course, settings)
     const step = createRunner(course, settings)
     const most = (GIVE_UP_S * 1000) / steppingOf(settings).wallMs
@@ -47,6 +50,9 @@ export const attempt = (
             record(inputs, input)
         }
         step(run, input)
+        if (inputs !== undefined && run.news === 'fall' && run.phase === 'ready') {
+            inputs.length = 0
+        }
     }
     return run
 }

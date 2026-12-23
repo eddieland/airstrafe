@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { makeCourse } from '../core/play.ts'
 import { createRun, createRunner, replay } from '../core/run.ts'
 import { clonePreset } from '../core/settings.ts'
-import { attempt, bestOf, falling, inputsOf, justAhead, nextTry, playTry, triesUpTo } from './board.ts'
+import { attempt, falling, inputsOf, justAhead, nextTry, playTry, triesUpTo } from './board.ts'
 import type { Attempt } from './board.ts'
 import { handsFrom, PEOPLE } from './people.ts'
 import type { Gifts, Person } from './people.ts'
@@ -76,12 +76,12 @@ test('skill is a pure function of who, seed and runs', () => {
     assert.notDeepEqual(giftsAfter(moss, 6, 77), first)
 })
 
-test('little talent flattens early, and one low starter ends near the top', () => {
+test('little talent flattens early, and two of the four low starters end near the top', () => {
     const sum = (g: Gifts): number => KEYS.reduce((all, key) => all + g[key], 0)
     const people = PEOPLE.filter(({ id }) => id !== 'alien')
     const byTalent = people.toSorted((a, b) => sum(b.talent) - sum(a.talent))
     const byStart = people.toSorted((a, b) => sum(a.start) - sum(b.start))
-    assert.ok(byStart.slice(0, 2).some((one) => byTalent.slice(0, 2).includes(one)))
+    assert.equal(byStart.slice(0, 4).filter((one) => byTalent.slice(0, 3).includes(one)).length, 2)
     const after = (id: string): number =>
         SEEDS.reduce((all, seed) => all + progress(person(id), seed, 60), 0) / SEEDS.length
     assert.ok(after('dozer') > after('moss') + 0.35)
@@ -102,7 +102,7 @@ const boardOf = (who: Person, runs: number): Attempt[] => {
     return tries
 }
 
-test('a board that grew day by day is the board made at once, and its best can be played again as a ghost', () => {
+test('a board that grew day by day is the board made at once', () => {
     const vex = person('vex')
     const once = boardOf(vex, 9)
     const grown = boardOf(vex, 2)
@@ -111,16 +111,40 @@ test('a board that grew day by day is the board made at once, and its best can b
     }
     assert.deepEqual(grown, once)
     assert.equal(once.length, triesUpTo(9).length)
-    const best = bestOf(once)
-    assert.ok(best !== null)
-    const inputs = inputsOf({ ...WHO, person: vex }, once, once.indexOf(best))
-    let ticks = 0
-    for (let i = 0; i < inputs.length; i += 3) {
-        ticks += inputs[i] ?? 0
-    }
-    assert.ok(Math.abs((ticks * 1000) / 128 - (best.timeMs ?? 0)) < 4000)
     const curve = falling(once)
     assert.ok(curve.every((ms, i) => i === 0 || ms <= (curve[i - 1] ?? 0)))
+})
+
+test('a run of anybody plays again as a ghost, to the same time and with no way back to the start', () => {
+    let fellFirst = 0
+    for (const preset of ['easy', 'source'] as const) {
+        for (const id of ['pip', 'moss', 'dozer', 'vex']) {
+            for (const seed of [1, 2, 3, 4]) {
+                const who = { seed, courseId: 'first-light', settings: clonePreset(preset), person: person(id) } as const
+                const course = makeCourse(who.courseId, who.settings)
+                const tries: Attempt[] = Array.from({ length: 6 }, () => ({
+                    runs: 30,
+                    timeMs: null,
+                    falls: 0,
+                    splitsMs: [],
+                }))
+                const made = attempt({ ...who, course }, 30, 5, [])
+                const inputs = inputsOf(who, tries, 5)
+                const run = createRun(course, who.settings)
+                const next = replay(inputs, createRunner(course, who.settings), run)
+                let begun = false
+                while (next()) {
+                    begun ||= run.phase !== 'ready'
+                    assert.ok(!begun || run.phase !== 'ready', `${id}, ${preset}, seed ${seed}`)
+                }
+                assert.equal(run.timeMs, made.timeMs)
+                assert.equal(run.phase, made.phase)
+                fellFirst += made.falls > run.falls ? 1 : 0
+            }
+        }
+    }
+    // Else this test has not tried what it is for.
+    assert.ok(fellFirst > 5, `${fellFirst}`)
 })
 
 test('the first-timer falls off the first ramp for the reasons a first-timer does', () => {

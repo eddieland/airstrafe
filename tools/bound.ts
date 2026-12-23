@@ -2,71 +2,119 @@ import type { Course } from '../src/core/course.ts'
 import type { Settings } from '../src/core/settings.ts'
 import { steppingOf } from '../src/core/settings.ts'
 
-/** How far to the side of the line a path may cut, and how finely that is tried. */
-const ASIDE = 3000
-const ASIDE_STEP = 25
+interface Spot {
+    x: number
+    z: number
+}
+/** One crossing line of the course: everything with `x * nx + z * nz >= c` is past it. */
+interface Crossing {
+    nx: number
+    nz: number
+    c: number
+}
 
-/**
- * The least distance over the ground from the start line to each point's crossing line, through all lines before it, in
- * order. The run counts progress by those lines and by nothing else, so no run, whatever it skips, is shorter.
- */
-export const shortest = ({ line, startZone }: Course): number[] => {
-    const offsets = Array.from({ length: (2 * ASIDE) / ASIDE_STEP + 1 }, (_, i) => i * ASIDE_STEP - ASIDE)
-    let from = offsets.map((offset) => ({ x: offset, z: -startZone, far: Math.abs(offset) <= 176 ? 0 : Infinity }))
-    return line.map((point) => {
-        const cos = Math.cos(point.heading)
-        const sin = Math.sin(point.heading)
-        if (point.at.z >= -startZone) {
-            return 0
-        }
-        const to = offsets.map((offset) => {
-            const x = point.at.x + cos * offset
-            const z = point.at.z - sin * offset
-            let far = Infinity
-            for (const one of from) {
-                if (one.far < far) {
-                    far = Math.min(far, one.far + Math.sqrt((x - one.x) ** 2 + (z - one.z) ** 2))
-                }
+const far = (a: Spot, b: Spot): number => Math.sqrt((a.x - b.x) ** 2 + (a.z - b.z) ** 2)
+const past = ({ nx, nz, c }: Crossing, { x, z }: Spot): number => x * nx + z * nz - c
+
+/** The best place to touch a crossing on the way from one spot to another: on the straight way, or as light bounces. */
+const touchBetween = (line: Crossing, a: Spot, b: Spot): Spot => {
+    const da = past(line, a)
+    const db = past(line, b)
+    if (da >= 0) {
+        return a
+    }
+    const mirrored = db >= 0 ? b : { x: b.x - 2 * db * line.nx, z: b.z - 2 * db * line.nz }
+    const share = -da / (Math.abs(db) - da)
+    return { x: a.x + (mirrored.x - a.x) * share, z: a.z + (mirrored.z - a.z) * share }
+}
+
+/** The shortest way from the first spot past these crossings in order: pull it tight until it stops. */
+const pullTight = (lines: readonly Crossing[], guess: Spot[]): Spot[] => {
+    const spots = guess
+    for (let round = 0; round < 20_000; round += 1) {
+        let moved = 0
+        for (const [i, line] of lines.entries()) {
+            const before = spots[i]
+            const at = spots[i + 1]
+            if (before === undefined || at === undefined) {
+                continue
             }
-            return { x, z, far }
-        })
-        from = to
-        return Math.min(...to.map(({ far }) => far))
-    })
+            const after = spots[i + 2]
+            const back = Math.min(0, past(line, before))
+            const straight = { x: before.x - back * line.nx, z: before.z - back * line.nz }
+            const next = after === undefined ? straight : touchBetween(line, before, after)
+            moved = Math.max(moved, far(at, next))
+            spots[i + 1] = next
+        }
+        if (moved < 1e-4) {
+            break
+        }
+    }
+    return spots
 }
 
 /**
- * A time nobody can beat who comes over the start line at this speed and height. Speed has two sources. In the air a
- * step adds at most the air cap squared to the speed squared, and that only for a perfect strafe. And height turns into
- * speed: here all of it, at once, sideways, with no ramp, down to the lowest place that does not count as a fall.
- * Touching a ramp only takes. No real run gets near all of that, so the true best lies between this and the best found.
+ * The least distance over the ground from a start past every crossing line of the course in order, which is all
+ * that a run is checked for. It starts with the last crossing alone and adds the one missed by most, until none is
+ * missed. Crossings left out can only make it shorter, so it is never too long for that reason.
+ */
+export const shortest = ({ line, startZone }: Course, start: Spot): number => {
+    const all = line.flatMap(({ at, heading }) => {
+        const nx = -Math.sin(heading)
+        const nz = -Math.cos(heading)
+        return at.z < -startZone ? [{ nx, nz, c: at.x * nx + at.z * nz }] : []
+    })
+    let used = [all.length - 1]
+    let spots: Spot[] = []
+    for (;;) {
+        const lines = used.flatMap((i) => all[i] ?? [])
+        const guess = [start, ...used.flatMap((i) => line.at(i - all.length)?.at ?? [])]
+        spots = pullTight(lines, guess)
+        // Walk it, and see which crossing is not made in its turn.
+        let worst = -1
+        let missed = 0.5
+        for (let leg = 0; leg < used.length; leg += 1) {
+            const to = spots[leg + 1]
+            for (let i = (used[leg - 1] ?? -1) + 1; to !== undefined && i < (used[leg] ?? 0); i += 1) {
+                const short = -past(all[i] ?? { nx: 0, nz: 0, c: 0 }, to)
+                if (short > missed) {
+                    missed = short
+                    worst = i
+                }
+            }
+        }
+        if (worst === -1) {
+            break
+        }
+        used = [...used, worst].toSorted((a, b) => a - b)
+    }
+    return spots.reduce((sum, spot, i) => sum + far(spot, spots[i - 1] ?? spot), 0)
+}
+
+/**
+ * A time that nobody beats who comes over the start line here, with this speed, rise and height. Speed has two sources.
+ * In the air a step adds at most the air cap squared to the speed squared, and that only for a perfect strafe. And
+ * height turns into speed: here all of it, at the start line, down to the lowest floor of the course. Touching a ramp
+ * only takes. The strafe assist is a third source and skis are a fourth, so with either there is no such time.
  */
 export const boundMs = (
     course: Course,
     settings: Settings,
-    entry: { speed: number; rise: number; y: number },
-): number => {
+    entry: { x: number; y: number; z: number; speed: number; rise: number },
+): number | null => {
+    if (settings.ski !== null || settings.difficulty.strafeAssist > 0) {
+        return null
+    }
     const { wallMs, stepMs } = steppingOf(settings)
     const dt = stepMs / 1000
-    const { gravity } = settings.difficulty
-    const reach = shortest(course)
-    const goal = reach.at(-1) ?? 0
-    let lowest = entry.y
-    let index = 0
+    const goal = shortest(course, entry)
+    const lowest = Math.min(...course.line.map(({ floor }) => floor))
+    const given = entry.speed ** 2 + entry.rise ** 2 + 2 * settings.difficulty.gravity * (entry.y - lowest)
     let at = 0
-    let fall = -entry.rise
-    let y = entry.y
     let steps = 0
     while (at < goal) {
-        while (index + 1 < reach.length && (reach[index + 1] ?? Infinity) <= at) {
-            index += 1
-        }
-        lowest = Math.min(lowest, course.line[index]?.floor ?? lowest, course.line[index + 1]?.floor ?? lowest)
-        fall += gravity * dt
-        y = Math.max(lowest, y - Math.max(0, fall) * dt)
-        const gained = steps * settings.engine.airSpeedCap ** 2 + 2 * gravity * (entry.y - y) + entry.rise ** 2
-        at += Math.sqrt(entry.speed ** 2 + gained) * dt
         steps += 1
+        at += Math.sqrt(given + steps * settings.engine.airSpeedCap ** 2) * dt
     }
     return steps * wallMs
 }

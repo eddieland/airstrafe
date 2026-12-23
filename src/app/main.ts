@@ -323,7 +323,7 @@ const tick = (yawNow: number): void => {
                 session.rival = { label: 'your best', inputs: [...inputs], splitsMs, waits: false }
             }
         }
-        const next = timed && session.bot === null ? rivals.next(choices.course, session.settings) : null
+        const next = timed && session.bot === null ? rivals.next(choices.course, session.settings, run.timeMs) : null
         hud.finish(run, isBest, hand(), next)
     }
 }
@@ -611,20 +611,32 @@ const CHOSE_MS = 400
 
 const fetchRun = async (id: PersonId): Promise<RivalRun | null> =>
     rivals.runOf(id, choices.course, structuredClone(choices.settings))
+/** Whether what was pressed can still start: a run takes a moment to come, and the player goes on pressing. */
+const stillWanted = (board: string): boolean =>
+    board === boardKey(choices.course, choices.settings) &&
+    choices.sparks === null &&
+    !playing &&
+    !document.hidden &&
+    document.querySelector('dialog[open]') === null
 /** The player pressed to race somebody. Their run is played again first, which takes a moment. */
 const race = async (id: PersonId): Promise<void> => {
     const board = boardKey(choices.course, choices.settings)
     const run = await fetchRun(id)
-    if (run !== null && board === boardKey(choices.course, choices.settings) && !playing) {
+    if (run !== null && stillWanted(board)) {
         raced = { id, board, run }
         choices.showGhost = true
         play(false)
     }
 }
+const raceSelf = (): void => {
+    raced = null
+    choices.showGhost = true
+    play(false)
+}
 const watch = async (id: PersonId): Promise<void> => {
     const board = boardKey(choices.course, choices.settings)
     const run = await fetchRun(id)
-    if (run !== null && board === boardKey(choices.course, choices.settings) && !playing) {
+    if (run !== null && stillWanted(board)) {
         session = makeSession(() => playerOf(run))
         watched = run.label
         restart()
@@ -638,6 +650,7 @@ const menu = createMenu(element('menu'), choices, {
     resume,
     canResume,
     race,
+    raceSelf,
     watch,
     // The times on it are of runs against the clock alone.
     hasBoard: () => choices.sparks === null,

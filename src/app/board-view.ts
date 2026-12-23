@@ -4,6 +4,8 @@ import type { Row } from './rivals.ts'
 
 export interface BoardActions {
     race: (id: PersonId) => Promise<void>
+    /** Back to your own best as the ghost. */
+    raceSelf: () => void
     watch: (id: PersonId) => Promise<void>
 }
 
@@ -12,7 +14,7 @@ export interface BoardView {
     draw: (rows: readonly Row[], next: Row | null, raced: PersonId | null) => void
 }
 
-const make = (tag: string, text = '', className = ''): HTMLElement => {
+const make = <T extends keyof HTMLElementTagNameMap>(tag: T, text = '', className = ''): HTMLElementTagNameMap[T] => {
     const element = document.createElement(tag)
     element.textContent = text
     element.className = className
@@ -45,7 +47,7 @@ const drawCurve = (curve: readonly number[]): SVGSVGElement => {
 const timeOf = ({ id, timeMs, busy }: Row): string =>
     timeMs === null ? (busy ? 'practicing' : id === null ? 'no time yet' : 'no finish') : clockText(timeMs)
 
-export const createBoardView = ({ race, watch }: BoardActions): BoardView => {
+export const createBoardView = ({ race, raceSelf, watch }: BoardActions): BoardView => {
     const root = make('section', '', 'board')
     /** The row that shows its buttons. */
     let open: PersonId | null = null
@@ -68,16 +70,21 @@ export const createBoardView = ({ race, watch }: BoardActions): BoardView => {
     }
 
     /** Their run is played again first. That is quick, but not always. */
-    const starter = (button: HTMLElement, name: string, act: () => Promise<void>): void => {
+    const starter = (button: HTMLButtonElement, name: string, act: () => Promise<void>): void => {
+        const label = button.firstChild?.textContent ?? ''
         button.addEventListener('click', () => {
-            const label = button.firstChild?.textContent ?? ''
             const say = (text: string): void => {
                 if (button.firstChild !== null) {
                     button.firstChild.textContent = text
                 }
             }
+            // A second press would only ask for the same run again.
+            button.disabled = true
             say(`${name} gets ready`)
-            void act().finally(() => say(label))
+            void act().finally(() => {
+                button.disabled = false
+                say(label)
+            })
         })
     }
 
@@ -122,6 +129,13 @@ export const createBoardView = ({ race, watch }: BoardActions): BoardView => {
             const line = make(id === null ? 'div' : 'button', '', 'board-row')
             line.append(make('strong', name), drawCurve(row.curve), make('span', timeOf(row)))
             item.append(line)
+            if (id === null && raced !== null && row.timeMs !== null) {
+                const back = make('div', '', 'board-do')
+                const button = make('button', 'Race yourself')
+                button.addEventListener('click', raceSelf)
+                back.append(button)
+                item.append(back)
+            }
             if (id !== null) {
                 line.setAttribute('aria-expanded', String(open === id))
                 line.addEventListener('click', () => {

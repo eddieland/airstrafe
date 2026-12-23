@@ -4,7 +4,7 @@ import type { Input } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
 import { steppingOf } from '../core/settings.ts'
 import { slopeAtLanding } from '../core/ski-bot.ts'
-import type { Hands, Style } from './surfer.ts'
+import type { Hands, Pressure, Style } from './surfer.ts'
 
 /** Jetting is worth most while already rising fast: the push is the same, and it works over more height each second. */
 const RISING = 300
@@ -15,11 +15,13 @@ const FIDGET_S = 0.7
 
 /**
  * A skier with a person's limits. What practice teaches here is when to jet. `plan` is how often they wait for the
- * moment it pays, off a crest and going up, where a beginner just holds it. `habit` takes the skis off now and then.
+ * moment it pays, off a crest and going up, where a beginner just holds it. `habit` takes the skis off now and then, and
+ * whoever is not calm shakes while ahead of their best.
  */
 export const createPersonSkier = (
     { hands, style, habit, plan }: { hands: Hands; style: Style; habit: number; plan: number },
     seed: number,
+    pressure: Pressure,
 ): ((run: Run) => Input) => {
     const random = createRandom(seed)
     const input: Input = { yaw: 0, keys: 0 }
@@ -52,7 +54,11 @@ export const createPersonSkier = (
             misjudged = gaussian(random) * hands.lineUnits * 6
             knows = random() < plan
         }
-        wobble += -wobble * dt * 3 + gaussian(random) * hands.wobbleDeg * Math.sqrt(6 * dt)
+        const split = run.splitsMs.at(-1)
+        const best = pressure.bestSplitsMs[run.splitsMs.length - 1]
+        const onRecord = split !== undefined && best !== undefined && split < best && run.falls === 0
+        const shaky = 1 + (onRecord ? hands.nerves : 0)
+        wobble += -wobble * dt * 3 + gaussian(random) * hands.wobbleDeg * shaky * Math.sqrt(6 * dt)
         const gate = line.find((point) => point.section > beside.section) ?? line.at(-1) ?? beside
         const speed = Math.hypot(v.x, v.z)
         const toGate = Math.atan2(-(gate.at.x + misjudged - p.x), -(gate.at.z - p.z))
@@ -66,7 +72,7 @@ export const createPersonSkier = (
             fidget = random() < 0.6
         }
         const paying = v.y > RISING * (wanted ? 0.2 : 1) && energy > (wanted ? 2 : FULL)
-        const judge = (hands.wobbleDeg / 40) * gaussian(random)
+        const judge = ((hands.wobbleDeg * shaky) / 40) * gaussian(random)
         const steering = Math.abs(off) > 0.22 && energy > 35
         const saves = (steering || slopeAtLanding(run, Math.max(0, judge)) > -0.02) && energy > 3
         // Anybody who has skied a little also asks: do I come down on a slope that falls away?
