@@ -12,7 +12,7 @@ export const BUTTON_NAMES = {
     ski: 'SKI',
     jet: 'JET',
     restart: 'RESTART',
-    menu: 'MENU',
+    menu: 'PAUSE',
 } as const
 
 interface Hints {
@@ -107,14 +107,6 @@ export const holdWord = (hand: Hand, key: number): string => {
     }[hand]
 }
 
-/** Said while a run that was left stands still. */
-export const GO_ON: Record<Hand, string> = {
-    keys: 'Click to go on.',
-    touch: 'Touch to go on.',
-    thumb: 'Touch to go on.',
-    gamepad: 'Push a stick to go on.',
-}
-
 export const AGAIN: Record<Hand, string> = {
     keys: 'R to go again',
     touch: 'RESTART to go again',
@@ -135,10 +127,10 @@ export const helpFor = (hand: Hand, skiing: boolean): string => {
     }
     if (hand === 'gamepad') {
         return skiing
-            ? 'Right stick to steer, left trigger to ski, right one to jet. Top button restarts, Start for this menu.'
-            : 'Left stick to surf, right stick to look, bottom button hops. Top button restarts, Start for this menu.'
+            ? 'Right stick to steer, left trigger to ski, right one to jet. Top button restarts, Start pauses.'
+            : 'Left stick to surf, right stick to look, bottom button hops. Top button restarts, Start pauses.'
     }
     return skiing
         ? 'Mouse to steer, Space to ski, Shift or right button to jet. R restarts, T goes back a gate, M mutes.'
-        : 'Mouse and A / D to surf. R restarts, T goes back a checkpoint, Space hops, M mutes, Esc for this menu.'
+        : 'Mouse and A / D to surf. R restarts, T goes back a checkpoint, Space hops, M mutes, Esc pauses.'
 }

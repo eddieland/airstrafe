@@ -22,7 +22,7 @@ Open <http://localhost:5173>. Start with First Light on Easy. A mouse, a control
 | Space                  | Hop. On Open Hills, hold it to ski                      |
 | Shift, or right button | Jetpack, on Open Hills                                  |
 | R, T                   | Restart; back to the checkpoint, which counts as a fall |
-| M, Esc                 | Mute; menu and settings                                 |
+| M, Esc                 | Mute; pause                                             |
 
 The address takes `?course=long-water&preset=source`, and `&bot=expert&seed=3&at=17` holds a picture of the bot at 17
 seconds. `&sparks=guide`, `dare` or `flow` puts lights on the course to collect. `&gl=1` forces WebGL 2.
@@ -50,14 +50,20 @@ npm run film -- /tmp/film "course=long-water&preset=easy" --watch Alien --desk -
 | LEFT, RIGHT           | Surf: hold the side the ramp is on. The first press walks off the edge |
 | JUMP                  | Hop                                                                    |
 | SKI, JET              | On Open Hills. Slide the thumb from one to the other                   |
-| RESTART, MENU         | In the top corners                                                     |
+| RESTART, PAUSE        | In the top corners                                                     |
 
 - **One thumb**, in the menu: you only turn the view, and the game holds the side the ramp is on.
 - **A controller** takes the buttons away until it disconnects. Left stick surfs, right stick looks, bottom button or
-  bumpers hop, left trigger skis, right trigger jets, top button restarts, Start opens the menu.
-- Drag speed, button size and opacity are under Settings. When the page hides, the run waits, and Resume holds it until
-  a thumb is down.
+  bumpers hop, left trigger skis, right trigger jets, top button restarts, Start pauses.
+- Drag speed, button size and opacity are under Settings.
 - When frames come slowly the picture loses pixels, down to about a quarter of them, and gets them back later.
+
+## Pausing
+
+The run stands still when you pause it, turn the phone, go to another app, tab or window, get a notification that covers
+the page, or lose the mouse or the controller. **Resume** puts you back exactly where you were and counts 3, 2, 1 first,
+saying what to hold. Restart and Leave are beside it. After Leave the menu still has the run, until you change the
+course or the physics. `npm run pause` plays all of it, on a phone and on a desktop.
 
 ## Lights to collect
 
