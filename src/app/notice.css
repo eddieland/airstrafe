@@ -1,29 +1,15 @@
-/* The message of the day (notice.ts): a line in the menu, and a server's plain square board. */
-.panel .notice-door {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-height: 44px;
-    margin: -14px 0 6px;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    font-size: 14px;
-}
-
-.notice-door span {
-    text-decoration: underline;
-    text-decoration-color: transparent;
-    text-underline-offset: 4px;
-}
-
-.notice-door:hover span {
-    text-decoration-color: var(--warm);
+/* The message of the day (notice.ts): an icon in the corner, and a server's plain square board. */
+.notice-door {
+    position: relative;
 }
 
 .notice-door i {
-    width: 8px;
-    height: 8px;
+    position: absolute;
+    top: 7px;
+    right: 5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
     background: var(--warm);
 }
 

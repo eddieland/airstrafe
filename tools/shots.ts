@@ -11,7 +11,8 @@ const SHOTS: [string, string][] = [
     ['long-water', 'course=long-water&preset=source&bot=expert&seed=5&at=17&pitch=-0.14'],
     ['gap', 'course=long-water&preset=cs16&bot=expert&seed=2&at=26&pitch=-0.2'],
     ['open-hills', 'course=open-hills&preset=ski&bot=expert&seed=2&at=11&pitch=-0.18'],
-    ['menu', 'course=long-water&preset=cs16'],
+    ['home', ''],
+    ['watching', ''],
     ['board', 'course=first-light&preset=easy'],
 ]
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -23,8 +24,11 @@ mkdirSync(`${root}/shots`, { recursive: true })
 let bad = 0
 
 const take = async ([name, query]: [string, string]): Promise<void> => {
-    const height = name === 'board' ? 860 : 720
-    const page = await browser.newPage({ viewport: { width: 1280, height }, deviceScaleFactor: 2 })
+    const height = 720
+    // The first screen as a phone shows it, under the browser's own bars.
+    const phone = name === 'home' || name === 'watching'
+    const viewport = phone ? { width: 393, height: 689 } : { width: 1280, height }
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 2, isMobile: phone, hasTouch: phone })
     page.on('console', (message) => {
         // Reading a software-drawn page back stalls the driver, and it says so.
         const stall = message.text().includes('GPU stall due to ReadPixels')
@@ -46,12 +50,14 @@ const take = async ([name, query]: [string, string]): Promise<void> => {
     }
     await page.goto(`http://localhost:5199/?gl=1&${query}`)
     await page.waitForSelector('html[data-ready="1"]', { timeout: 60_000 })
-    if (name === 'menu') {
-        await page.click('summary')
+    if (name === 'watching') {
+        await page.tap('.watch-door')
+        await page.tap('[aria-label="Watch Alien"]:enabled')
+        await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 2.4)
     }
     if (name === 'board') {
+        await page.click('.watch-door')
         await page.waitForSelector('.board[data-busy="false"]', { timeout: 60_000 })
-        await page.click('.board-row:has-text("Alien")')
     }
     await page.screenshot({ path: `${root}/shots/${name}.jpg`, type: 'jpeg', quality: 86 })
     await page.close()

@@ -247,3 +247,17 @@ test('nothing moves before the first touch, and skis go forward while a button i
     hills.placed = 0
     assert.equal(hands.keysFor(hills, { keys: 0, touching: false }, true, 0), SKI | FORWARD, 'back at a checkpoint')
 })
+
+test('Play walks off the start once, and after a fall nobody walks without a finger', () => {
+    const run = createRun(makeCourse('first-light', clonePreset('easy')), clonePreset('easy'))
+    const hands = createHands()
+    const none = { keys: 0, touching: false }
+    assert.equal(hands.keysFor(run, none, true, 0), 0)
+    hands.go()
+    assert.equal(hands.keysFor(run, none, true, 0), FORWARD)
+    Object.assign(run, { phase: 'running', placed: null })
+    hands.keysFor(run, none, true, 0)
+    assert.ok(!hands.goes())
+    Object.assign(run, { phase: 'ready', placed: 0 })
+    assert.equal(hands.keysFor(run, none, true, 0), 0)
+})

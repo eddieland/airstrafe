@@ -7,8 +7,6 @@ export interface TouchLook {
     opacity: number
     oneThumb: boolean
     skiing: boolean
-    /** Only watching the bot: the way back to the menu, and nothing to steer with. */
-    watching: boolean
     /** There is no run to pause any more: that button goes to the menu. */
     over: boolean
 }
@@ -92,8 +90,7 @@ export const createTouchLayer = (root: HTMLElement, onTap: (button: ButtonId) =>
             root.replaceChildren()
             return
         }
-        const all = width === 0 ? [] : layoutPad({ width, height, safe: safeSides(root) }, look)
-        const buttons = look.watching ? all.filter(({ keys }) => keys === 0) : all
+        const buttons = width === 0 ? [] : layoutPad({ width, height, safe: safeSides(root) }, look)
         pad.setButtons(buttons)
         drawn = new Map(buttons.map((button) => [button.id, draw(button)]))
         root.replaceChildren(...drawn.values())

@@ -115,11 +115,25 @@ const play = async (phone: Phone): Promise<void> => {
 
     await page.goto(`${address}?gl=1`)
     await page.waitForSelector('html[data-ready="1"]', { timeout: 60_000 })
-    await shot('menu')
-    const playButton = await page.locator('.go:visible').boundingBox()
-    assert.ok(playButton !== null && playButton.y + playButton.height <= height, 'Play is on the first screen')
-    await page.tap('.go:visible')
+    await shot('home')
+    // A new player taps once, and surfs.
+    await page.tap('#home .play')
+    await underWay(page)
+    await shot('one-tap')
     const fingers = createFingers(cdp)
+    const pause = async (): Promise<void> => {
+        const button = await buttonAt(page, 'menu')
+        await fingers.down(5, button.x, button.y)
+        await fingers.up(5)
+    }
+    const thumbs = async (name: string): Promise<void> => {
+        await page.tap('.settings-door')
+        await page.tap(`.settings :text("${name}")`)
+        await page.tap('.settings header .icon')
+    }
+    await pause()
+    await thumbs('Two thumbs')
+    await page.tap('.pause-others :text("Restart")')
     await page.waitForSelector('[data-button="left"].lit')
     assert.match((await page.locator('.hint').textContent()) ?? '', /Hold LEFT/u)
     assert.equal(await page.evaluate(() => document.pointerLockElement ?? null), null)
@@ -198,25 +212,24 @@ const play = async (phone: Phone): Promise<void> => {
     await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) === 0)
 
     // Watching the bot, there is a way back and nothing to steer with. Then one thumb, on skis.
-    const toMenu = async (): Promise<void> => {
-        const menu = await buttonAt(page, 'menu')
-        await fingers.down(5, menu.x, menu.y)
-        await fingers.up(5)
+    const toHome = async (): Promise<void> => {
+        await pause()
         await page.tap('.pause-others :text("Leave")')
     }
-    await toMenu()
-    await page.tap('text=Watch the bot')
-    await page.waitForSelector('[data-button="menu"]')
-    assert.equal(await page.locator('[data-button="left"]').count(), 0)
-    await toMenu()
-    await page.tap('text=One thumb')
-    await page.tap('text=Open Hills')
-    assert.equal(await page.locator('#menu :text("Resume")').isVisible(), false, 'another course is another run')
-    await page.tap('.go:visible')
+    await toHome()
+    await page.tap('.line')
+    await shot('plays')
+    await page.tap('[aria-label="Watch the bot"]')
+    await page.waitForSelector('#watch:not([hidden])')
+    assert.equal(await page.locator('[data-button]').count(), 0)
+    await shot('watching')
+    await page.tap('.watch-leave')
+    await thumbs('One thumb')
+    await page.tap('[aria-label="The place before"]')
+    await page.waitForSelector('h1:text("Open Hills")')
+    await page.tap('#home .play')
     await page.waitForSelector('[data-button="jet"]')
     assert.equal(await page.locator('[data-button="ski"]').count(), 0)
-    await fingers.down(6, width * 0.5, height * 0.5)
-    await fingers.up(6)
     await underWay(page)
     await shot('hills-one-thumb')
 

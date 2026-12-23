@@ -1,9 +1,10 @@
 /**
- * The message of the day, as a surf server greets you with: what changed in the game, behind a line at the top of the
- * menu. The words are written by the build (tools/changelog.ts) and fetched when the board is opened. A dot on the line
+ * The message of the day, as a surf server greets you with: what changed in the game, behind an icon in the
+ * corner. The words are written by the build (tools/changelog.ts) and fetched when the board is opened. A dot on the icon
  * says something is newer than the last look; a first visit has none.
  */
 import './notice.css'
+import { make, makeIconButton } from './dom.ts'
 
 export interface Change {
     /** When it was made, ISO 8601 in UTC, so two compare as text. */
@@ -15,10 +16,6 @@ export interface Change {
 declare const __NEWEST__: string
 
 const KEY = 'airstrafe:notice'
-const BOARD =
-    '<svg viewBox="0 0 24 20" width="22" height="18" fill="none" stroke="currentColor" stroke-width="2" ' +
-    'stroke-linejoin="round" aria-hidden="true"><path d="M2 2h20v12H2ZM7 14v5M17 14v5M6 6h12M6 10h7"/></svg>'
-
 const recall = (): string | null => {
     try {
         return localStorage.getItem(KEY)
@@ -33,13 +30,6 @@ const remember = (at: string): void => {
     } catch {
         // As above.
     }
-}
-
-const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] => {
-    const element = document.createElement(tag)
-    element.textContent = text
-    element.className = className
-    return element
 }
 
 /** The changes by the player's own day, in the order they came: newest first. */
@@ -67,7 +57,7 @@ const list = (changes: Change[], seen: string): HTMLElement[] => {
     return out
 }
 
-/** The line in the menu that opens the board, or nothing when the build had no log. */
+/** The icon that opens the board, or nothing when the build had no log. */
 export const makeNoticeDoor = (): HTMLElement[] => {
     const newest = __NEWEST__
     if (newest === '') {
@@ -76,15 +66,15 @@ export const makeNoticeDoor = (): HTMLElement[] => {
     let seen = recall() ?? newest
     remember(seen)
 
-    const door = make('button', '', 'notice-door')
-    door.type = 'button'
+    const door = makeIconButton('M3 4h18v11H3ZM8 15v5M16 15v5M7 8h10M7 11.5h7', 'Message of the day', 'icon notice-door', () => {
+        void open()
+    })
     door.setAttribute('aria-haspopup', 'dialog')
-    door.innerHTML = BOARD
     const dot = make('i')
     dot.setAttribute('role', 'img')
     dot.setAttribute('aria-label', 'something new')
     dot.hidden = newest <= seen
-    door.append(make('span', 'Message of the day'), dot)
+    door.append(dot)
 
     const open = async (): Promise<void> => {
         const board = make('dialog', '', 'notice')
@@ -129,6 +119,5 @@ export const makeNoticeDoor = (): HTMLElement[] => {
             status.textContent = 'No answer from the server. Close this and try again.'
         }
     }
-    door.addEventListener('click', () => void open())
     return [door]
 }

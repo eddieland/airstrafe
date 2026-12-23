@@ -10,7 +10,7 @@ import { chromium } from 'playwright'
 import type { Page } from 'playwright'
 import { createServer } from 'vite'
 
-import { likeAnIphone } from './without.ts'
+import { likeAnIphone, withTwoThumbs } from './without.ts'
 
 type Step = (page: Page) => Promise<void>
 interface Case {
@@ -130,6 +130,13 @@ const secondFinger =
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints })
     }
 
+const twice = async (page: Page, selector: string): Promise<void> => {
+    const box = await page.locator(selector).boundingBox()
+    assert.ok(box, `no ${selector}`)
+    for (let i = 0; i < 2; i += 1) {
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    }
+}
 const tapResume: Step = (page) => page.tap(RESUME)
 const letMouseGo: Step = async (page) => {
     await page.waitForFunction(() => document.pointerLockElement !== null)
@@ -139,10 +146,10 @@ const clickResume: Step = (page) => page.click(RESUME)
 const isOver: Step = async (page) => {
     await page.waitForSelector('#pause', { state: 'hidden' })
     await page.waitForFunction(() => document.querySelector('.clock')?.textContent === '0.00')
-    assert.ok(await page.locator('#menu').isHidden(), 'on the platform, not in the menu')
+    assert.ok(await page.locator('#home').isHidden(), 'on the platform, not at home')
 }
-const toMenu: Step = async (page) => {
-    await page.waitForSelector('#menu:not([hidden])')
+const toHome: Step = async (page) => {
+    await page.waitForSelector('#home:not([hidden])')
     assert.ok(await page.locator('#pause').isHidden())
 }
 
@@ -157,10 +164,21 @@ const CASES: Case[] = [
         on: 'phone',
         stop: pauseButton,
         async back(page) {
-            await page.tap('.pause-others :text("Leave")')
             await page.tap('.notice-door')
             await page.tap('dialog :text("OK")')
-            await page.tap('.go:visible')
+            await page.tap(RESUME)
+        },
+    },
+    {
+        name: 'the settings changed in between',
+        on: 'phone',
+        stop: pauseButton,
+        async back(page) {
+            await page.tap('.settings-door')
+            await page.locator('.slider input').first().fill('1.5')
+            assert.equal(await page.locator('.settings :text("Easy")').count(), 0, 'no other physics in a run')
+            await page.tap('.settings header .icon')
+            await page.tap(RESUME)
         },
     },
     {
@@ -189,7 +207,24 @@ const CASES: Case[] = [
         stop: pauseButton,
         async out(page) {
             await page.tap('.pause-others :text("Leave")')
-            await toMenu(page)
+            await toHome(page)
+        },
+    },
+    {
+        name: 'every press doubled',
+        on: 'phone',
+        async stop(page) {
+            // The second one lands where the message of the day is by then.
+            await twice(page, '[data-button="menu"]')
+            assert.equal(await page.locator('dialog[open]').count(), 0)
+        },
+        async out(page) {
+            // On its side Play comes to where Leave was.
+            await turn(page)
+            await twice(page, '.pause-others :text("Leave")')
+            await toHome(page)
+            await page.waitForTimeout(300)
+            await toHome(page)
         },
     },
     {
@@ -268,7 +303,7 @@ const CASES: Case[] = [
             await page.waitForSelector('#pause', { state: 'hidden' })
             await cover(page)
             await page.click('.pause-others :text("Leave")')
-            await toMenu(page)
+            await toHome(page)
         },
     },
 ]
@@ -292,11 +327,12 @@ const play = async ({ name, on, first, stop, back, out, holds }: Case): Promise<
     page.on('pageerror', (error) => wrong.push(error.message))
     if (phone) {
         await page.addInitScript(likeAnIphone)
+        await page.addInitScript(withTwoThumbs)
     }
     await page.goto(`${address}?gl=1`)
     await page.waitForSelector('html[data-ready="1"]')
-    await (first === undefined ? (phone ? page.tap('.go:visible') : page.click('.go:visible')) : first(page))
-    await page.waitForSelector('#menu', { state: 'hidden' })
+    await (first === undefined ? (phone ? page.tap('#home .play') : page.click('#home .play')) : first(page))
+    await page.waitForSelector('#home', { state: 'hidden' })
     if (first !== undefined) {
         await pushLeft(page)
     } else if (phone) {

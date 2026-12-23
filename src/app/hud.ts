@@ -2,15 +2,19 @@ import type { Course } from '../core/course.ts'
 import { FORWARD, JET, JUMP, LEFT, RIGHT, SKI } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
 import { strafeToward } from '../input/steer.ts'
-import { AGAIN, holdWord, readyHint, sectionHint, startHint } from './words.ts'
+import { holdWord, readyHint, sectionHint, startHint } from './words.ts'
 import type { Hand } from './words.ts'
 
 export interface HudState {
     keys: number
     /** Who is being watched, or null when the player plays. */
     watching: string | null
+    /** What there is to say about them, while they get going. */
+    about: string
     ghost: string
     hand: Hand
+    /** It walks off the start by itself. */
+    goes: boolean
     /** The run goes on in this many beats. 0 while it runs. */
     countIn: number
     /** There is something to fetch up there, so the coach leaves it alone. */
@@ -23,7 +27,7 @@ export interface Hud {
     update: (run: Run, now: HudState) => number
     split: (timeMs: number, deltaMs: number | null, against: string) => void
     /** `next` is who to beat after this run, if anybody. */
-    finish: (run: Run, isBest: boolean, hand: Hand, next: { name: string; timeMs: number | null } | null) => void
+    finish: (run: Run, isBest: boolean, again: string, next: { name: string; timeMs: number | null } | null) => void
     /** Say what went wrong just before the fall. */
     fell: () => void
     clear: () => void
@@ -38,6 +42,7 @@ export const clockText = (ms: number): string => {
 const SPLIT_SHOWN_MS = 2600
 const COACH_SHOWN_MS = 700
 const FALL_SHOWN_MS = 2600
+const ABOUT_SHOWN_MS = 4000
 /** Off the line by this much, at a ramp of normal width, is worth a word. */
 const TOO_HIGH_UNITS = 45
 const TOO_LOW_UNITS = 55
@@ -145,7 +150,8 @@ export const createHud = (root: HTMLElement): Hud => {
             return ''
         }
         if (run.phase === 'ready') {
-            return performance.now() < adviceUntil ? advice : startHint(hand, course)
+            const hint = state.goes ? sectionHint(hand, course, 0) : startHint(hand, course)
+            return performance.now() < adviceUntil ? advice : hint
         }
         // Only the course that teaches says more than its own hints, except that W is always a mistake.
         const now = coach(run, state)
@@ -179,9 +185,12 @@ export const createHud = (root: HTMLElement): Hud => {
             // Somebody from the board does it their way, which the hints would only argue with.
             const hinted = watching === null || watching === THE_BOT
             const ready = countIn > 0 ? readyKey(run) : 0
-            hint.textContent = countIn > 0 ? readyHint(hand, ready) : hinted ? hintFor(run, state) : ''
+            const theirs = isBot && run.timeMs < ABOUT_SHOWN_MS ? state.about : ''
+            hint.textContent =
+                countIn > 0 ? readyHint(hand, ready) : theirs !== '' || !hinted ? theirs : hintFor(run, state)
             count.textContent = countIn > 0 ? String(countIn) : ''
-            split.hidden = performance.now() > splitUntil
+            // Whoever only watches has the time of the finish on the screen already.
+            split.hidden = performance.now() > splitUntil || (isBot && run.phase === 'finished')
             pad.hidden = isBot || hand !== 'keys'
             for (const { lamp, bit } of lamps) {
                 lamp.className = (keys & bit) === 0 ? '' : 'on'
@@ -202,14 +211,14 @@ export const createHud = (root: HTMLElement): Hud => {
                 deltaMs === null ? clockText(timeMs) : `${sign}${(deltaMs / 1000).toFixed(2)} on ${against}`
             split.className = `split ${deltaMs !== null && deltaMs > 0 ? 'behind' : 'ahead'}`
         },
-        finish(run, isBest, hand, next) {
+        finish(run, isBest, again, next) {
             const falls = run.falls === 0 ? 'no falls' : `${run.falls} ${run.falls === 1 ? 'fall' : 'falls'}`
             const ahead =
                 next === null || next.timeMs === null
                     ? ''
                     : `\n${next.name} is ${((run.timeMs - next.timeMs) / 1000).toFixed(2)} s ahead`
-            const best = isBest ? '  new best' : ''
-            banner.textContent = `${clockText(run.timeMs)}  ${falls}${best}  ${AGAIN[hand]}${ahead}`
+            const best = isBest ? ', a new best' : ''
+            banner.textContent = `${clockText(run.timeMs)}\n${falls}${best}${again && `\n${again}`}${ahead}`
         },
         fell() {
             const why = performance.now() < adviceUntil + 1500 ? advice : ''
@@ -217,6 +226,9 @@ export const createHud = (root: HTMLElement): Hud => {
             adviceUntil = performance.now() + FALL_SHOWN_MS
         },
         clear() {
+            // At once and not with the next frame: a pause can come before it.
+            clock.textContent = clockText(0)
+            speed.textContent = '0'
             banner.textContent = ''
             splitUntil = 0
         },

@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>. Start with First Light on Easy. A mouse, a controller or a phone's screen will do.
+Open <http://localhost:5173> and press Play. A mouse, a controller or a phone's screen will do.
 
 | Key                    | Does                                                    |
 | ---------------------- | ------------------------------------------------------- |
@@ -23,6 +23,7 @@ Open <http://localhost:5173>. Start with First Light on Easy. A mouse, a control
 | Shift, or right button | Jetpack, on Open Hills                                  |
 | R, T                   | Restart; back to the checkpoint, which counts as a fall |
 | M, Esc                 | Mute; pause                                             |
+| Arrows, Enter          | On the first screen: another place, and Play            |
 
 The address takes `?course=long-water&preset=source`, and `&bot=expert&seed=3&at=17` holds a picture of the bot at 17
 seconds. `&sparks=guide`, `dare` or `flow` puts lights on the course to collect. `&gl=1` forces WebGL 2.
@@ -35,6 +36,7 @@ npm run measure -- --course none --faults
 npm run measure -- --touch --course first-light --preset easy
 npm run shots
 npm run phone -- --shots /tmp/phone
+npm run home -- --shots /tmp/home
 npm run ladder -- --course first-light
 npm run alien -- --course first-light --preset cs16 --minutes 5
 npm run film -- /tmp/film "course=long-water&preset=easy" --watch Alien --desk --size 1280x720 --to 35
@@ -52,28 +54,86 @@ npm run film -- /tmp/film "course=long-water&preset=easy" --watch Alien --desk -
 | SKI, JET              | On Open Hills. Slide the thumb from one to the other                   |
 | RESTART, PAUSE        | In the top corners                                                     |
 
-- **One thumb**, in the menu: you only turn the view, and the game holds the side the ramp is on.
+- **One thumb** is how a phone starts: you only turn the view, and the game holds the side the ramp is on. Two thumbs
+  are in the settings, and whoever had played before one thumb became the default kept them.
 - **A controller** takes the buttons away until it disconnects. Left stick surfs, right stick looks, bottom button or
   bumpers hop, left trigger skis, right trigger jets, top button restarts, Start pauses.
 - Drag speed, button size and opacity are under Settings.
 - When frames come slowly the picture loses pixels, down to about a quarter of them, and gets them back later.
 
+## The first screen, and how it grows
+
+![The first screen on a phone](shots/home.jpg)
+
+The place you play in is the menu. It moves behind the words, a swipe goes to the next one, and **Play** starts what
+you played last. The first time that is First Light on Easy. **Watch**, beside it, shows somebody else's run, and until
+somebody new has watched or played one, the line over Play offers that. **The first screen never gets another row.**
+What is new goes on the end of a list, and the list is behind one of the doors that are there:
+
+| New                      | Goes in                            | Where a player meets it                            |
+| ------------------------ | ---------------------------------- | -------------------------------------------------- |
+| Course                   | `PLACES` in `src/app/lists.ts`     | One more place to swipe to, one more dot           |
+| Mode                     | `MODES` in `src/app/lists.ts`      | One more card, sideways, behind the line over Play |
+| Rival                    | `PEOPLE` in `src/ladder/people.ts` | One more row behind Watch and behind that line        |
+| Physics                  | `PHYSICS` in `src/app/lists.ts`    | One more choice in the settings                    |
+| Control or other setting | `src/app/settings-sheet.ts`        | In the settings, with a default nobody must touch  |
+| News                     | A pull request's title             | The message of the day                             |
+
+- `npm run home` pretends that two courses, two modes and ten rivals more are there, and demands that nothing on the
+  first screen has moved by a pixel, on eight screens from a small iPhone on its side to a desktop.
+- **A name says what it does to somebody new.** Source is called Modern in the game and 1.6 Classic, with the old names
+  in the line under them. The code, the address and the tables here keep the old ones.
+- What is chosen is kept in the browser, a preset by its name: a better Easy reaches everybody who plays Easy.
+- What fits none of these lists is a reason to think the screen through again, not to add to it.
+
+## Watching
+
+![Watching Alien on First Light, on a phone](shots/watching.jpg)
+
+Two presses from the first screen, on any course: **Watch**, then a name. The fastest is first and has the focus.
+Everybody who has a run has **Watch** and **Race** beside their name, you too.
+
+- While you watch, the bar says who it is, on which course and with what time. An arrow changes the surfer, another the
+  course, and **Play this course** starts it. A run that is over starts again after 4 seconds.
+- **On another course it is the same surfer,** or the fastest there if they have no run on it yet.
+- **Leave, or Esc, goes back to where you were.** A course that was only watched is not chosen. One that you go on to
+  play is.
+- **What is offered to somebody new is the bot and not the fastest.** Alien's run is the better show, but no hand can do
+  it (see below). The bot surfs at a speed a hand can follow, the hints talk while it does, and it is the ghost that goes
+  ahead of them when they press Play. Alien is one arrow away.
+- The mouse stays free, and no button plays: what is on the screen while you watch only changes what you watch.
+
+**What would teach better**, not built, in the order I would try it:
+
+1. **The surfer's keys and thumbs, drawn as they press them.** A run is a list of inputs, so they are there already, and
+   it answers what a viewer cannot see: which side is held, and that W is not touched in the air. Show it for the bot and the
+   people. Not for Alien, whose keys flicker at every step and would teach the wrong thing.
+2. **Taking over in the middle of a run.** The best teacher of the four: watch the bend three times, then surf that bend
+   and not the two ramps before it. The core can go on from any step. It needs the count that a resumed run has, the
+   surfer's speed handed over, and care that such a run is never a best time, a try on the ladder or a ghost.
+3. **Half speed, and a step back of 3 seconds.** Cheap: the picture behind the first screen already runs at half speed.
+   It helps with Alien and with gaps, less with ramps, where the rhythm is what there is to learn.
+4. **Your own last run beside theirs**, from the same start, to see where you left the line. Only after the first three.
+
 ## Pausing
 
 The run stands still when you pause it, turn the phone, go to another app, tab or window, get a notification that covers
 the page, or lose the mouse or the controller. **Resume** puts you back exactly where you were and counts 3, 2, 1 first,
-saying what to hold. Restart and Leave are beside it. After Leave the menu still has the run, until you change the
-course or the physics. `npm run pause` plays all of it, on a phone and on a desktop.
+saying what to hold. Restart and Leave are beside it, and Leave ends the run. The settings and the message of the day
+stay in the corners, so nobody has to leave to look for them. Esc pauses and does not resume: a browser takes the mouse
+back only after a moment, and refuses it to a key it uses itself. `npm run pause` plays all of it, on a phone and on a
+desktop.
 
 ## Lights to collect
 
 ![A dare on the first ramps](shots/sparks-dare.jpg)
 
-An experiment, off by default. The menu has three modes beside the timed game, each with records of its own:
+An experiment, off by default. There are two modes beside the race, each with records of its own:
 
-- **Guide**: a trail on the good line, for someone who has not read a hint.
 - **Dare**: a few lights high on a ramp or across a gap. They cost time, and sometimes a fall.
-- **Flow**: the same trail, as a chain that climbs in pitch and brightens until you miss one.
+- **Flow**: a trail on the good line, as a chain that climbs in pitch and brightens until you miss one.
+
+A third, **Guide**, is the same trail with less to it. It is out of the menu, and `&sparks=guide` still starts it.
 
 They change no physics. [docs/SPARKS.md](docs/SPARKS.md) says what was measured, what was dropped and what to try next.
 `node tools/film.ts` films any of it, frame by frame.
@@ -84,11 +144,11 @@ They change no physics. [docs/SPARKS.md](docs/SPARKS.md) says what was measured,
   `Math.random`. The same inputs give the same run to the last bit, so a ghost is a list of inputs (23 KB for a run of
   First Light).
 - Three surf presets as plain data (`settings.ts`): **1.6** with its faults, **Source** with its own, and **Easy** with
-  none. Each of the eight faults is a switch and each difficulty is a slider, in the menu.
+  none. Each of the eight faults is a switch and each difficulty is a slider, under Fine tuning in the settings.
 - `src/input`: thumbs and controllers, turned into the view angle and keys the core takes, and a bot that plays with
   thumbs on the real button layout. No DOM.
 - `src/ladder`: seven people who surf, how they practice, and Alien's runs as lists of steps. Same rules as the core.
-- `src/app`: the picture, the sound, the menu, the timer, the ghost.
+- `src/app`: the picture, the sound, the first screen and its sheets, the timer, the ghost.
 - **First Light**: four ramps, one idea each, about 20 seconds when it goes well.
 - **Long Water**: eleven ramps with curves, side changes, a climb and long gaps, about 40 seconds when it goes well.
 - **Open Hills**: nine gates over rolling hills, on skis.
@@ -167,10 +227,10 @@ of glass, lands beside buttons, presses later, and lets small errors be. Clean r
 
 ## The ladder
 
-![The board of First Light, with Alien's row open](shots/board.jpg)
+![The board of First Light](shots/board.jpg)
 
-Seven surfers have a board for every course and preset, in the menu. It names the one just ahead of you. Press anybody
-to race them as a ghost or to watch them.
+Seven surfers have a board for every course and preset, behind Watch and behind the line over Play. It names the one
+just ahead of you.
 
 - **Each is a person:** reaction, aim, turning speed, key timing, choice of line, how far they look ahead, how soon they
   are over a mistake, and how calm they stay near a record. Each also has a style and a mistake of their own. Pip holds

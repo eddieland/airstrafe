@@ -55,7 +55,7 @@ test('a fingerprint reader that says it is a gamepad is not one', () => {
 test('the press that leaves a menu does not hop, and a stick held through it counts at once', () => {
     const read = createControllerReader()
     read(made(), false, true)
-    assert.deepEqual(read(made([-1, 0, 0, 0], [0]), false, true).actions, ['confirm'])
+    assert.ok(read(made([-1, 0, 0, 0], [0]), false, true).actions.includes('confirm'))
     assert.equal(read(made([-1, 0, 0, 0], [0]), false).keys, LEFT)
     assert.equal(read(made([-1, 0, 0, 0]), false).keys, LEFT)
     assert.equal(read(made([-1, 0, 0, 0], [0]), false).keys, LEFT | JUMP)
@@ -68,4 +68,16 @@ test('a button held from before a pause still counts after it', () => {
     read(made(undefined, [0, 9]), true, true)
     read(made(undefined, [0]), true, true)
     assert.equal(read(made(undefined, [0, 9]), true).keys, SKI)
+})
+
+test('in a menu the stick and the cross step once for each push', () => {
+    const read = createControllerReader()
+    read(made(), false, true)
+    assert.deepEqual(read(made([0.9, 0, 0, 0]), false, true).actions, ['right'])
+    assert.deepEqual(read(made([1, 0.2, 0, 0]), false, true).actions, [])
+    assert.deepEqual(read(made([0.3, 0, 0, 0]), false, true).actions, [])
+    assert.deepEqual(read(made([0.9, 0, 0, 0]), false, true).actions, ['right'])
+    read(made(), false, true)
+    assert.deepEqual(read(made(undefined, [13]), false, true).actions, ['down'])
+    assert.deepEqual(read(made(undefined, [1]), false, true).actions, ['back'])
 })

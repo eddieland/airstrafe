@@ -1,0 +1,181 @@
+/* Watching somebody (watch-bar.ts). The picture between the leave button and the bar stays free. */
+#watch {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+}
+
+#watch button {
+    pointer-events: auto;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#watch :focus-visible,
+html[data-hand='gamepad'] #watch :focus {
+    outline: 3px solid var(--cold);
+    outline-offset: 2px;
+}
+
+#watch .watch-leave {
+    position: fixed;
+    top: var(--edge-top);
+    left: calc(var(--edge-left) - 6px);
+    background: rgb(6 16 26 / 55%);
+}
+
+.watch-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+    /* Room at the top for the speed. */
+    padding: 44px var(--edge-right) calc(var(--edge-bottom) + 4px) var(--edge-left);
+}
+
+.step {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    max-width: 380px;
+    font-size: 18px;
+}
+
+.step > div {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+}
+
+.step strong,
+.step span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.step span {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+#watch .watch-play {
+    width: 100%;
+    max-width: 380px;
+    min-height: 56px;
+    border: 1px solid var(--warm);
+    border-radius: 16px;
+    background: rgb(255 176 102 / 16%);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+#watch .watch-play:hover {
+    background: rgb(255 176 102 / 30%);
+}
+
+@media (orientation: landscape) {
+    .watch-bar {
+        grid-template-columns: minmax(0, 270px) minmax(0, 230px) minmax(0, 200px);
+        align-items: center;
+        justify-content: center;
+    }
+}
+
+@media (orientation: landscape) and (width < 640px) {
+    .watch-bar {
+        grid-template-columns: 1fr 1fr 132px;
+    }
+
+    .step {
+        font-size: 16px;
+    }
+
+    .step span {
+        font-size: 13px;
+    }
+
+    #watch .watch-play {
+        font-size: 15px;
+    }
+}
+
+/* The speed sits right on the bar, for every hand. */
+body:has(#watch:not([hidden])) #hud {
+    /* Behind the bar too: the numbers here lie under it, and the speed is in front of the shade. */
+    background:
+        linear-gradient(transparent, rgb(6 16 26 / 66%) 20px, rgb(6 16 26 / 84%) 60px, rgb(6 16 26 / 88%)) bottom /
+            100% var(--watch-height, 0px) no-repeat,
+        var(--shade-top);
+
+    .clock {
+        top: calc(max(8px, env(safe-area-inset-top)) + 4px);
+        font-size: 26px;
+        line-height: 1.1;
+    }
+
+    .clock::after {
+        font-size: 14px;
+        opacity: 1;
+    }
+
+    .speed {
+        bottom: calc(var(--watch-height, 0px) - 40px);
+        font-size: 26px;
+        line-height: 1;
+    }
+
+    .hint {
+        top: calc(var(--edge-top) + 66px);
+        bottom: auto;
+        font-size: clamp(16px, 3vh, 22px);
+        line-height: 1.25;
+    }
+
+    /* Who this is, for the first moments. The sun can be right behind it. */
+    .hint:not(:empty) {
+        width: max-content;
+        max-width: min(88vw, 480px);
+        padding: 6px 14px;
+        border-radius: 12px;
+        background: rgb(6 16 26 / 60%);
+    }
+
+    /* No pause button beside the clock here: there is room, also held upright. */
+    .sparks {
+        top: calc(max(8px, env(safe-area-inset-top)) + 7px);
+        left: calc(50% + 70px);
+        translate: none;
+    }
+
+    .sparks::after {
+        display: block;
+        margin-left: 0;
+    }
+
+    .progress {
+        top: max(3px, env(safe-area-inset-top));
+        right: 25%;
+        bottom: auto;
+        left: 25%;
+        height: 3px;
+    }
+}
+
+@media (height < 300px) {
+    .watch-bar {
+        padding-top: 14px;
+    }
+
+    body:has(#watch:not([hidden])) #hud .speed {
+        display: none;
+    }
+}

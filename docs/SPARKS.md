@@ -1,12 +1,12 @@
 # Sparks: do collectibles make surfing better, or only busier?
 
 An experiment from December 2026. A pickup here is a **spark**: a white-hot point in a thin ring of lit steel, not a
-coin. A dare is the same point in a rose diamond. It has three uses, each a mode in the menu beside the timed game,
-which is the default and has not changed.
+coin. A dare is the same point in a rose diamond. It has three uses. Dare and Flow are modes beside the timed game,
+which is the default and has not changed. Guide is out of the menu; `&sparks=guide` still starts it, for measuring.
 
 **The short answer:** both. A trail on the line shows _where to be_ better than the rings do, and is dull once you know.
 A few lights off the line were the viewers' favourite and cost real time. All of this comes from bots and from agents
-who looked at pictures. No person has played it. So the verdicts below are advice, and all three modes stay in the menu
+who looked at pictures. No person has played it. So the verdicts below are advice, and Dare and Flow stay in the game
 until someone has.
 
 | Use       | What it says                       | Verdict                                                                |

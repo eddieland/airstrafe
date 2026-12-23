@@ -56,24 +56,25 @@ const advance = (ms: number): Promise<void> => page.evaluate(`advance(${ms})`)
 await page.addInitScript(() => {
     const world = { seed: 7, since: Math.floor(Date.now() / 86_400_000) - 365, runs: {} }
     localStorage.setItem('airstrafe/world/1', JSON.stringify(world))
+    localStorage.setItem('airstrafe/met/1', '1')
 })
 await page.goto(`${address}?gl=1&${query}`)
-await page.getByText('Watch the bot').waitFor()
+await page.waitForSelector('#home:not([hidden])')
 await advance(16)
 const press = async (text: string): Promise<void> => {
     const button = page.getByRole('button', { name: text }).first()
     await (process.argv.includes('--desk') ? button.click() : button.tap())
 }
 const watched = argument('watch', '')
-if (watched === '') {
-    await press('Watch the bot')
-} else {
-    // Their best is there once all the practice is done.
-    await page.waitForSelector('.board[data-busy="false"]', { state: 'attached', timeout: 120_000 })
-    await page.locator('.board-row', { hasText: watched }).click()
+await page.locator(query.includes('sparks=') ? '.line' : '.watch-door').click()
+// Their best is there once all the practice is done.
+await page.waitForSelector('.board[data-busy="false"], .lights-best', { timeout: 120_000 })
+if (watched !== '') {
     await press(`Watch ${watched}`)
-    await page.waitForSelector('#menu', { state: 'hidden' })
+} else {
+    await press('Watch the bot')
 }
+await page.waitForSelector('#home', { state: 'hidden' })
 if (process.argv.includes('--quiet')) {
     // For someone who is to say what the picture alone tells them.
     await page.addStyleTag({ content: '.hint, .split { visibility: hidden }' })

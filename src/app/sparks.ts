@@ -13,15 +13,9 @@ import type { Sound } from './sound.ts'
 import { beats, loadSparkBest, recordOf, saveSparkBest } from './spark-store.ts'
 import { createSparkView } from './spark-view.ts'
 
-export const SPARK_USES: [SparkUse | null, string, string][] = [
-    [null, 'Timed', 'Only you and the clock.'],
-    ['guide', 'Guide', 'Lamps hang on the good line. Fly through them.'],
-    ['dare', 'Dare', 'A few lamps off the safe line. Worth it?'],
-    ['flow', 'Flow', 'Miss none, and the trail brightens and climbs in pitch.'],
-]
-
-export const sparkUse = (asked: string | null): SparkUse | null =>
-    SPARK_USES.find(([use]) => use === asked)?.[0] ?? null
+const USES: SparkUse[] = ['guide', 'dare', 'flow']
+/** From the address. Guide is not in the menu any more, and is still there for a film of the plain trail. */
+export const sparkUse = (asked: string | null): SparkUse | null => USES.find((use) => use === asked) ?? null
 
 /** A chain this long is as bright as it gets. */
 const FULL_HEAT = 18

@@ -50,24 +50,6 @@
     color: #ff7a52;
 }
 
-.modes {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    margin-top: 16px;
-}
-
-.modes + .mode-note {
-    margin: 6px 0 0;
-    font-size: 13px;
-    opacity: 0.85;
-}
-
-.modes:empty,
-.mode-note:empty {
-    display: none;
-}
-
 html:not([data-hand='keys']) .sparks {
     top: calc(max(8px, env(safe-area-inset-top)) + 7px);
     left: calc(50% + 70px);
@@ -91,17 +73,6 @@ html:not([data-hand='keys']) .sparks {
 
     html:not([data-hand='keys']) .sparks[data-note='']::after {
         display: none;
-    }
-}
-
-@media (width < 640px), (height < 480px) {
-    .modes {
-        margin-top: 10px;
-    }
-
-    .modes button {
-        min-height: 44px;
-        padding: 9px 4px;
     }
 }
 
