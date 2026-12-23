@@ -134,20 +134,20 @@ Long Water:
 
 The help that steadies a thumb makes the view heavy around the safe line, and that held every thumb back from the dares.
 In Dare the help now steadies around the line through the dares. It still never aims, and a thumb that only wiggles
-still never finishes. A controller's stick gets the same help. Two thumbs, Easy, 100 runs:
+still never finishes without a fall. A controller's stick gets the same help. Two thumbs, Easy, 100 runs:
 
 | Going for all, gets | Dare   | Expert: old help | Expert: Dare help | Expert: no help | Regular: Dare help | Beginner: Dare help |
 | ------------------- | ------ | ---------------- | ----------------- | --------------- | ------------------ | ------------------- |
 | First Light         | hold   | 100%             | 100%              | 100%            | 95%                | 80%                 |
 | First Light         | swap   | 79%              | 99%               | 100%            | 82%                | 60%                 |
-| First Light         | bend   | 0%               | 66%               | 100%            | 58%                | 54%                 |
-| First Light         | fly    | 0%               | 45%               | 99%             | 60%                | 44%                 |
-| Long Water          | slip   | 99%              | 100%              | 100%            | 86%                | 77%                 |
-| Long Water          | lean   | 0%               | 91%               | 100%            | 80%                | 63%                 |
-| Long Water          | hook   | 0%               | 65%               | 100%            | 69%                | 51%                 |
-| Long Water          | climb  | 89%              | 98%               | 100%            | 79%                | 46%                 |
-| Long Water          | answer | 77%              | 17%               | 100%            | 40%                | 40%                 |
-| Long Water          | last   | 76%              | 76%               | 87%             | 55%                | 23%                 |
+| First Light         | bend   | 0%               | 66%               | 100%            | 58%                | 55%                 |
+| First Light         | fly    | 0%               | 45%               | 99%             | 60%                | 45%                 |
+| Long Water          | slip   | 99%              | 100%              | 100%            | 86%                | 78%                 |
+| Long Water          | lean   | 0%               | 91%               | 100%            | 80%                | 64%                 |
+| Long Water          | hook   | 0%               | 65%               | 100%            | 69%                | 53%                 |
+| Long Water          | climb  | 89%              | 98%               | 100%            | 79%                | 47%                 |
+| Long Water          | answer | 77%              | 17%               | 100%            | 40%                | 50%                 |
+| Long Water          | last   | 76%              | 76%               | 87%             | 57%                | 35%                 |
 
 | Clean runs  | Player   | Going for all: old help | Dare help | No help | Safe line: old help | Dare help |
 | ----------- | -------- | ----------------------- | --------- | ------- | ------------------- | --------- |
@@ -158,15 +158,16 @@ still never finishes. A controller's stick gets the same help. Two thumbs, Easy,
 | Long Water  | Regular  | 61%                     | 26%       | 2%      | 91%                 | 80%       |
 | Long Water  | Expert   | 100%                    | 95%       | 97%     | 99%                 | 100%      |
 
-- **It is a trade.** The help still holds a good thumb back, most at `fly`, `hook` and `bend`: with no help the expert
-  gets nearly every dare. But with no help a beginner falls in most runs, and a regular in nearly all on Long Water.
-- **With two thumbs `answer` is no dare:** the expert passes through it on the safe line, and misses it more when they
-  try.
-- **The Dare help costs the regular on Long Water.** Going for all dares, clean runs go from 61% to 26%, because they
-  now reach the hard ones. Ignoring the dares, they go from 91% to 80%. The beginner on First Light loses a little too,
-  which may be chance. It applies in Dare only.
-- One thumb is much the same (60 runs a dare, going for one at a time): the expert gets `hold`, `swap` and `slip`
-  always, and `fly` 8% and `hook` 17% of the time.
+- **It is a trade.** The help still holds a good thumb back, most at `answer`, `fly`, `hook` and `bend`: with no help
+  the expert gets nearly every dare. But with no help a beginner falls in most runs, and a regular in nearly all on Long
+  Water.
+- **With two thumbs `answer` is no dare, and the Dare help made it worse.** The expert passes through it on the safe
+  line in 93% of runs, and gets it in 17% when they go for them all. With the old help that was 77%.
+- **The Dare help costs the regular on Long Water.** Going for all dares, clean runs go from 61% to 26%, probably mostly
+  because they now reach the hard ones. Ignoring the dares, they go from 91% to 80%, and that is the help itself. The
+  beginner on First Light loses a little too, which may be chance. It applies in Dare only.
+- **One thumb is worse at `hook`.** Going for one dare at a time (60 runs), the expert gets it 17% of the time with one
+  thumb and 50% with two. `fly` is 8% and 7%, `bend` 20% and 35%.
 - Help that lets go for a player who holds a steady line was not tried. A real thumb should have its say first.
 
 ## Flow: how long do chains get?
@@ -257,9 +258,9 @@ two of those and still found it easy to miss.
 
 ## Commands
 
-The weaving trail, the other trail heights, the low dares, the dares on `pour` and `wheel`, the narrow ramps and the
-thumbs with the old help or none were local changes to `src/core/sparks.ts` or to the tool that are not kept, so their
-numbers cannot be made again with these commands.
+The weaving trail, the other trail heights, the low dares, the dares on `pour` and `wheel`, the narrow ramps and the two
+tables under "With thumbs" came from local changes and a script that are not kept, so their numbers cannot be made again
+with these commands.
 
 ```sh
 node tools/measure-sparks.ts guide --runs 200
