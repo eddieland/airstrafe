@@ -46,6 +46,8 @@ test('a fingerprint reader that says it is a gamepad is not one', () => {
     const reader = made([], [], { mapping: '', buttons: [{ pressed: false, value: 0 }] })
     assert.equal(findController([null, reader]), null)
     assert.equal(findController([made(undefined, [], { connected: false })]), null)
+    const wheel = made([-1, -1, -1, -1], [], { mapping: '' })
+    assert.equal(findController([wheel]), null)
     const real = made()
     assert.equal(findController([null, reader, real]), real)
 })

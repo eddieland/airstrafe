@@ -26,9 +26,10 @@ const isPreset = (id: string | null): id is PresetId => id !== null && Object.ha
 const COURSE_IDS: CourseId[] = ['first-light', 'long-water', 'open-hills']
 
 const presetAsked = params.get('preset')
+const courseAsked = COURSE_IDS.find((id) => id === params.get('course')) ?? 'first-light'
 const choices: Choices = {
-    course: COURSE_IDS.find((id) => id === params.get('course')) ?? 'first-light',
-    settings: clonePreset(isPreset(presetAsked) ? presetAsked : 'easy'),
+    course: courseAsked,
+    settings: clonePreset(isPreset(presetAsked) ? presetAsked : courseAsked === 'open-hills' ? 'ski' : 'easy'),
     sensitivity: 2.2,
     fovDeg: 95,
     showGhost: true,
@@ -160,12 +161,19 @@ const restart = (): void => {
 }
 
 // What the player steers with. The keyboard and the mouse always work; touch and a controller add to them.
-const isTouchScreen = matchMedia('(hover: none) and (pointer: coarse)').matches
-let byTouch = isTouchScreen
+// Not asked whether it hovers too: some phones say they do.
+let byTouch = matchMedia('(pointer: coarse)').matches
 let controllerUsed = false
 const readController = createControllerReader()
 const hands = createHands()
-const controller = (): ReturnType<typeof findController> => findController(navigator.getGamepads?.() ?? [])
+const controller = (): ReturnType<typeof findController> => {
+    try {
+        return findController(navigator.getGamepads?.() ?? [])
+    } catch {
+        // A page that embeds this one can forbid it.
+        return null
+    }
+}
 const hand = (): Hand => {
     if ((byTouch || controllerUsed) && controller() !== null) {
         return 'gamepad'
@@ -173,8 +181,8 @@ const hand = (): Hand => {
     return byTouch ? (choices.touch.oneThumb ? 'thumb' : 'touch') : 'keys'
 }
 let controllerKeys = 0
-/** False while the press that left the menu is still down: it must not walk off the edge as well. */
-let letGo = true
+/** Down since the press that left the menu. They count again once let go: that press must not hop as well. */
+let stale = 0
 
 /** The keys for one step, from everything the player can hold. */
 const keysHeld = (run: Run): number => {
@@ -269,15 +277,15 @@ const readHands = (elapsedMs: number): void => {
     if (connected !== null) {
         const { keys: pushed, look, actions, used } = readController(connected, session.settings.ski !== null)
         controllerUsed ||= used
-        letGo ||= pushed === 0
-        controllerKeys = letGo ? pushed : 0
+        stale = playing ? stale & pushed : pushed
+        controllerKeys = pushed & ~stale
         // The slider sits at 2.2 for a mouse, so that is this stick's normal speed too.
         const turned = (LOOK_DEG_PER_S * (choices.sensitivity / 2.2) * DEGREE * Math.min(elapsedMs, 120)) / 1000
         turnBy(-look.x * turned, -look.y * turned * DRAG_PITCH_SHARE)
         for (const action of actions) {
             act(action)
         }
-        if (used && letGo) {
+        if (controllerKeys !== 0 || look.x !== 0 || look.y !== 0) {
             waiting = false
         }
     }
@@ -290,7 +298,6 @@ const readHands = (elapsedMs: number): void => {
 const act = (action: 'restart' | 'menu' | 'confirm' | 'checkpoint'): void => {
     if (!playing) {
         if (action === 'confirm' || action === 'menu') {
-            letGo = false
             if (canResume()) {
                 resume()
             } else {
@@ -331,10 +338,20 @@ const showHand = (): void => {
         if (before !== now && !element('menu').hidden) {
             menu.show(true)
         }
-    } else if (before === 'gamepad' && buttons && !watching) {
+    } else if (before === 'gamepad' && controller() === null && !watching) {
         // The controller went away in the middle of a run.
-        waiting = true
+        if (buttons) {
+            pause()
+        } else {
+            setPlaying(false)
+        }
     }
+}
+
+/** Hold the run still until a hand is on it. What was held before does not count: the buttons light up again. */
+const pause = (): void => {
+    waiting = true
+    sent = 0
 }
 
 const frame = (elapsedMs: number): void => {
@@ -376,7 +393,13 @@ const frame = (elapsedMs: number): void => {
         ghost: ghost !== null && apart > 150 ? ghostAt : null,
     })
     const now = hand()
-    const wanted = hud.update(run, sent, session.bot !== null, rival?.label ?? '', now)
+    const wanted = hud.update(run, {
+        keys: sent,
+        isBot: session.bot !== null,
+        ghost: rival?.label ?? '',
+        hand: now,
+        waiting,
+    })
     if (now === 'touch' || now === 'thumb') {
         const lit = new Set<ButtonId>(run.phase === 'finished' ? ['restart'] : [])
         for (const [id, bit] of LIGHTS) {
@@ -421,6 +444,9 @@ const setPlaying = (on: boolean): void => {
     session.paused = !on && playing && session.run.phase !== 'finished' && session.run.tick > 0
     playing = on
     keys = 0
+    if (!on && document.pointerLockElement !== null) {
+        document.exitPointerLock()
+    }
     touch.pad.release()
     menu.show(!on)
     element('hud').hidden = !on
@@ -435,6 +461,13 @@ const lockPointer = async (): Promise<void> => {
     }
 }
 
+/** Never on touch: iPhones have no pointer lock. */
+const captureMouse = (): void => {
+    lockPointer().catch(() => {
+        // No lock (an embedded page, or too soon after Esc): the mouse still steers, up to the edge of the window.
+    })
+}
+
 const play = (bot: boolean): void => {
     session = makeSession(bot ? makeBot(choices.settings, skillAsked, 1) : null)
     restart()
@@ -446,15 +479,19 @@ const begin = (): void => {
     sound.start()
     setPlaying(true)
     if (hand() === 'keys') {
-        // Never on touch: iPhones have no pointer lock.
-        lockPointer().catch(() => {
-            // No lock (an embedded page): the mouse still steers, up to the edge of the window.
-        })
+        captureMouse()
     }
 }
 
 const resume = (): void => {
-    waiting = hand() !== 'keys' && session.bot === null
+    if (!canResume()) {
+        play(false)
+        return
+    }
+    waiting = false
+    if (hand() !== 'keys' && session.bot === null) {
+        pause()
+    }
     begin()
 }
 
@@ -464,11 +501,11 @@ const touch = createTouchLayer(element('pad'), (button) => {
     }
 })
 
-/** Only while the menu still shows the run that waits: another course chosen means another run. */
+/** Only while the menu still shows the run that waits: another course, or a moved slider, means another run. */
 const canResume = (): boolean =>
     session.paused &&
     session.course.spec.id === choices.course &&
-    session.settings.preset === choices.settings.preset
+    JSON.stringify(session.settings) === JSON.stringify(choices.settings)
 
 /** While a button setting moves, the menu steps back to show the buttons. */
 let peeking = false
@@ -513,7 +550,8 @@ document.addEventListener('pointerdown', ({ pointerType }) => {
     byTouch = pointerType === 'touch' || (byTouch && pointerType !== 'mouse')
 })
 document.addEventListener('pointermove', ({ pointerType, movementX, movementY }) => {
-    if (pointerType === 'mouse' && Math.abs(movementX) + Math.abs(movementY) > 0) {
+    // Not while a finger plays: a mouse on the same desk gets knocked.
+    if (pointerType === 'mouse' && !touch.pad.touching() && Math.abs(movementX) + Math.abs(movementY) > 0) {
         byTouch = false
         controllerUsed = false
     }
@@ -563,8 +601,14 @@ document.addEventListener('keyup', (event) => {
     keys &= ~keyBit(event.code)
 })
 document.addEventListener('mousedown', (event) => {
-    if (playing && event.button === 2) {
+    if (!playing) {
+        return
+    }
+    if (event.button === 2) {
         keys |= session.settings.ski === null ? 0 : JET
+    }
+    if (hand() === 'keys' && session.bot === null && document.pointerLockElement === null) {
+        captureMouse()
     }
 })
 document.addEventListener('mouseup', (event) => {

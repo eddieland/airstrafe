@@ -85,7 +85,7 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
         input.addEventListener('input', () => {
             write(Number(input.value))
             value.textContent = input.value
-            refreshNote()
+            refresh()
         })
         row.append(make('span', label), input, value)
         return row
@@ -97,13 +97,22 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
         input.checked = read()
         input.addEventListener('change', () => {
             write(input.checked)
-            refreshNote()
+            refresh()
         })
         row.append(input, make('span', label))
         return row
     }
     const note = make('p', '', 'note')
-    const refreshNote = (): void => {
+    const resume = make('button', 'Resume', 'go')
+    resume.addEventListener('click', actions.resume)
+    const go = make('button')
+    go.addEventListener('click', () => play(false))
+    /** What follows from the settings, on every move of a slider. */
+    const refresh = (): void => {
+        const goesOn = actions.canResume()
+        resume.hidden = !goesOn
+        go.className = goesOn ? '' : 'go'
+        go.textContent = goesOn ? 'Play again' : 'Play'
         const { wallMs, stepMs } = steppingOf(choices.settings)
         const slow = stepMs < wallMs - 1e-6 ? `, in ${Math.round((1 - stepMs / wallMs) * 100)}% slow motion` : ''
         note.textContent = `The physics steps ${(1000 / wallMs).toFixed(0)} times a second${slow}.`
@@ -131,18 +140,9 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
         }
 
         const start = make('div', '', 'start')
-        const go = make('button', 'Play', 'go')
-        go.addEventListener('click', () => play(false))
         const watch = make('button', 'Watch the bot')
         watch.addEventListener('click', () => play(true))
-        if (actions.canResume()) {
-            const resume = make('button', 'Resume', 'go')
-            resume.addEventListener('click', actions.resume)
-            go.className = ''
-            go.textContent = 'Play again'
-            start.append(resume)
-        }
-        start.append(go, watch)
+        start.append(resume, go, watch)
 
         const thumbs = make('div', '', 'thumbs')
         const { touch } = choices
@@ -303,7 +303,7 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
         const help = helpFor(hand, skiing)
         panel.append(courses, start, thumbs, presets, make('p', help, 'help'), more)
         root.replaceChildren(panel)
-        refreshNote()
+        refresh()
     }
     let wasOpen = false
     draw()

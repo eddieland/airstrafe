@@ -2,13 +2,22 @@ import type { Course } from '../core/course.ts'
 import { FORWARD, JET, JUMP, LEFT, RIGHT, SKI } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
 import { strafeToward } from '../input/steer.ts'
-import { AGAIN, holdWord, sectionHint, startHint } from './words.ts'
+import { AGAIN, GO_ON, holdWord, sectionHint, startHint } from './words.ts'
 import type { Hand } from './words.ts'
+
+export interface HudState {
+    keys: number
+    isBot: boolean
+    ghost: string
+    hand: Hand
+    /** The run stands still until the player touches something. */
+    waiting: boolean
+}
 
 export interface Hud {
     setCourse: (course: Course) => void
     /** Returns the keys the coach wants held right now, and is not getting. */
-    update: (run: Run, keys: number, isBot: boolean, ghost: string, hand: Hand) => number
+    update: (run: Run, now: HudState) => number
     split: (timeMs: number, deltaMs: number | null, against: string) => void
     finish: (run: Run, isBest: boolean, hand: Hand) => void
     /** Say what went wrong just before the fall. */
@@ -35,7 +44,8 @@ const coach = (run: Run, keys: number, hand: Hand): string => {
     if (run.phase !== 'running' || settings.ski !== null) {
         return ''
     }
-    if ((keys & FORWARD) !== 0) {
+    // Only a keyboard has W. For the other hands the game walks, and stops walking, by itself.
+    if (hand === 'keys' && (keys & FORWARD) !== 0) {
         return 'Let go of W.'
     }
     const beside = course.line[run.lineIndex]
@@ -147,12 +157,12 @@ export const createHud = (root: HTMLElement): Hud => {
             teaches = next.terrain === null && next.spec.startHint !== ''
             banner.textContent = ''
         },
-        update(run, keys, isBot, ghost, hand) {
+        update(run, { keys, isBot, ghost, hand, waiting }) {
             const v = run.mover.velocity
             clock.textContent = clockText(run.timeMs)
             clock.dataset['note'] = isBot ? 'watching the bot' : ghost && `ghost: ${ghost}`
             speed.textContent = Math.hypot(v.x, v.z).toFixed(0)
-            hint.textContent = hintFor(run, keys, hand)
+            hint.textContent = waiting ? GO_ON[hand] : hintFor(run, keys, hand)
             split.hidden = performance.now() > splitUntil
             pad.hidden = isBot || hand !== 'keys'
             for (const { lamp, bit } of lamps) {

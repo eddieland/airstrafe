@@ -152,10 +152,16 @@ export const createPad = (): Pad => {
     return {
         setButtons(next) {
             buttons = next
-            for (const finger of fingers.values()) {
+            for (const [id, finger] of fingers) {
                 const { button } = finger
-                // A button that has gone away holds nothing, and its finger does not start to steer by surprise.
-                finger.button = button === null ? null : (next.find(({ id }) => id === button.id) ?? null)
+                if (button === null) {
+                    continue
+                }
+                finger.button = next.find((one) => one.id === button.id) ?? null
+                if (finger.button === null) {
+                    // Its button has gone away. It holds nothing, and it does not start to steer by surprise.
+                    fingers.delete(id)
+                }
             }
         },
         down(id, x, y) {

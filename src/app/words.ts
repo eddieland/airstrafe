@@ -107,6 +107,14 @@ export const holdWord = (hand: Hand, key: number): string => {
     }[hand]
 }
 
+/** Said while a run that was left stands still. */
+export const GO_ON: Record<Hand, string> = {
+    keys: '',
+    touch: 'Touch to go on.',
+    thumb: 'Touch to go on.',
+    gamepad: 'Push a stick to go on.',
+}
+
 export const AGAIN: Record<Hand, string> = {
     keys: 'R to go again',
     touch: 'RESTART to go again',
