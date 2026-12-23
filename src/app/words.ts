@@ -12,7 +12,7 @@ export const BUTTON_NAMES = {
     ski: 'SKI',
     jet: 'JET',
     restart: 'RESTART',
-    menu: 'MENU',
+    menu: 'PAUSE',
 } as const
 
 interface Hints {
@@ -90,6 +90,12 @@ export const sectionHint = (hand: Hand, course: Course, index: number): string =
 const goHint = (hand: Exclude<Hand, 'keys'>): string =>
     ({ touch: 'Hold LEFT to go.', thumb: 'Tap to go.', gamepad: 'Push the left stick to go.' })[hand]
 
+/** Said during the count before a run goes on: what to have a finger on when it ends. */
+export const readyHint = (hand: Hand, key: number): string => {
+    const hold = holdWord(hand, key)
+    return hold === '' ? 'Drag to look where you want to go.' : `${hold}.`
+}
+
 /** "Hold A", in the words of the hand that has to do it. Empty where the game does it by itself. */
 export const holdWord = (hand: Hand, key: number): string => {
     const isLeft = key === LEFT
@@ -105,14 +111,6 @@ export const holdWord = (hand: Hand, key: number): string => {
         thumb: '',
         gamepad: isLeft ? 'Left stick left' : 'Left stick right',
     }[hand]
-}
-
-/** Said while a run that was left stands still. */
-export const GO_ON: Record<Hand, string> = {
-    keys: 'Click to go on.',
-    touch: 'Touch to go on.',
-    thumb: 'Touch to go on.',
-    gamepad: 'Push a stick to go on.',
 }
 
 export const AGAIN: Record<Hand, string> = {
@@ -135,10 +133,10 @@ export const helpFor = (hand: Hand, skiing: boolean): string => {
     }
     if (hand === 'gamepad') {
         return skiing
-            ? 'Right stick to steer, left trigger to ski, right one to jet. Top button restarts, Start for this menu.'
-            : 'Left stick to surf, right stick to look, bottom button hops. Top button restarts, Start for this menu.'
+            ? 'Right stick to steer, left trigger to ski, right one to jet. Top button restarts, Start pauses.'
+            : 'Left stick to surf, right stick to look, bottom button hops. Top button restarts, Start pauses.'
     }
     return skiing
         ? 'Mouse to steer, Space to ski, Shift or right button to jet. R restarts, T goes back a gate, M mutes.'
-        : 'Mouse and A / D to surf. R restarts, T goes back a checkpoint, Space hops, M mutes, Esc for this menu.'
+        : 'Mouse and A / D to surf. R restarts, T goes back a checkpoint, Space hops, M mutes, Esc pauses.'
 }

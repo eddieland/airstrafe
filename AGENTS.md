@@ -17,11 +17,12 @@ npm run measure -- --course first-light --preset easy --runs 20   # the bot's cl
 npm run ladder -- --course first-light   # the same for the people on the ladder
 npm run shots -- board             # one picture, taken again into shots/, which is committed
 npm run phone -- small-iphone      # plays on emulated phones with that in their name; --shots <folder> keeps pictures
+npm run pause                      # every way to pause and to go on, about a minute; CI runs it too
 ```
 
 You cannot see or feel the game. After a visual change run the shots and open them; after a change to touch, run the
-phones. Both need Chromium once (`npx playwright install chromium`) and run on a software renderer: never quote a speed
-from them.
+phones. These and `pause` need Chromium once (`npx playwright install chromium`) and run on a software renderer: never
+quote a speed from them.
 
 ## How to work
 
@@ -65,6 +66,9 @@ from them.
 - To find new runs for Alien, delete the broken file in `src/ladder/plans` first, then
   `npm run alien -- --course <id> --preset <id> --minutes <n>`. The tool compares only times: it keeps a stored run that
   no longer replays until it finds a faster one.
+- **An emulated iPhone is Chrome, and has what an iPhone lacks.** `document.pointerLockElement` is `undefined` there and
+  not `null`, and a call to `exitPointerLock` threw: every pause froze the game, and every test passed. Ask whether a
+  function exists before you call it, and add what else is missing to `tools/without.ts`.
 - There is no linter or formatter. Match the file you are in: 4 spaces, single quotes, no semicolons; relative imports
   end in `.ts`.
 

@@ -10,6 +10,8 @@ import { chromium } from 'playwright'
 import type { CDPSession, Page } from 'playwright'
 import { createServer } from 'vite'
 
+import { likeAnIphone } from './without.ts'
+
 interface Phone {
     name: string
     width: number
@@ -93,6 +95,9 @@ const play = async (phone: Phone): Promise<void> => {
         hasTouch: true,
     })
     const page = await context.newPage()
+    if (phone.name.includes('iphone')) {
+        await page.addInitScript(likeAnIphone)
+    }
     const wrong: string[] = []
     page.on('pageerror', (error) => wrong.push(error.message))
     page.on('console', (message) => {
@@ -117,7 +122,7 @@ const play = async (phone: Phone): Promise<void> => {
     const fingers = createFingers(cdp)
     await page.waitForSelector('[data-button="left"].lit')
     assert.match((await page.locator('.hint').textContent()) ?? '', /Hold LEFT/u)
-    assert.equal(await page.evaluate(() => document.pointerLockElement), null)
+    assert.equal(await page.evaluate(() => document.pointerLockElement ?? null), null)
     await shot('start')
 
     // Two thumbs: hold one, drag the other, hop, and never lose the one held.
@@ -146,20 +151,20 @@ const play = async (phone: Phone): Promise<void> => {
     assert.ok(await isDown(page, 'right'), 'slid across')
     await fingers.move(1, left.x, left.y)
 
-    // Away and back: it stops, and waits for a thumb.
+    // Away and back: it stops, and counts in. Every other way to pause is in tools/pause.ts.
     await fingers.up(1)
     await page.evaluate(() => {
         Object.defineProperty(document, 'hidden', { value: true, configurable: true })
         document.dispatchEvent(new Event('visibilitychange'))
         Reflect.deleteProperty(document, 'hidden')
     })
-    await page.waitForSelector('text=Resume')
+    await page.waitForSelector('.pause-resume:visible')
     await shot('paused')
-    await page.tap('text=Resume')
     const stopped = await clock(page)
-    await page.waitForSelector('text=Touch to go on')
-    await page.waitForTimeout(400)
-    assert.equal(await clock(page), stopped, 'waits for a thumb')
+    await page.tap('.pause-resume')
+    await page.waitForSelector('.count-in:not(:empty)')
+    assert.equal(await clock(page), stopped, 'counts in first')
+    await shot('count-in')
     await fingers.down(1, left.x, left.y)
     await page.waitForFunction((was) => Number(document.querySelector('.clock')?.textContent) !== was, stopped)
     await fingers.up(1)
@@ -183,6 +188,7 @@ const play = async (phone: Phone): Promise<void> => {
         const { madeUpPad } = globalThis as unknown as { madeUpPad: { connected: boolean } }
         madeUpPad.connected = false
     })
+    await page.tap('.pause-resume')
     await page.waitForSelector('[data-button="left"]')
 
     // Restart, by a tap that is let go on the button.
@@ -196,6 +202,7 @@ const play = async (phone: Phone): Promise<void> => {
         const menu = await buttonAt(page, 'menu')
         await fingers.down(5, menu.x, menu.y)
         await fingers.up(5)
+        await page.tap('.pause-others :text("Leave")')
     }
     await toMenu()
     await page.tap('text=Watch the bot')
@@ -204,7 +211,7 @@ const play = async (phone: Phone): Promise<void> => {
     await toMenu()
     await page.tap('text=One thumb')
     await page.tap('text=Open Hills')
-    assert.equal(await page.locator('text=Resume').isVisible(), false, 'another course is another run')
+    assert.equal(await page.locator('#menu :text("Resume")').isVisible(), false, 'another course is another run')
     await page.tap('.go:visible')
     await page.waitForSelector('[data-button="jet"]')
     assert.equal(await page.locator('[data-button="ski"]').count(), 0)

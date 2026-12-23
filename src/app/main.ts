@@ -14,9 +14,10 @@ import { createControllerReader, findController, LOOK_DEG_PER_S } from '../input
 import type { ButtonId } from '../input/pad.ts'
 import { createHands, DRAG_DEG_PER_PX, DRAG_PITCH_SHARE, helpTurn } from '../input/steer.ts'
 import type { PersonId } from '../ladder/people.ts'
-import { createHud, THE_BOT } from './hud.ts'
+import { clockText, createHud, THE_BOT } from './hud.ts'
 import { createMenu } from './menu.ts'
 import type { Choices } from './menu.ts'
+import { beatAt, COUNT_IN_MS, createPauseScreen } from './pause.ts'
 import { createView } from './scene.ts'
 import { createRivals } from './rivals.ts'
 import type { RivalRun } from './rivals.ts'
@@ -79,7 +80,7 @@ interface Session {
     bot: Bot | null
     makeBot: (() => Bot) | null
     wallMs: number
-    /** Left for the menu in the middle of a run, which can go on. */
+    /** It stands still, and can go on. */
     paused: boolean
 }
 
@@ -183,8 +184,8 @@ let keys = 0
 /** What the last step was given, whichever hand it came from. */
 let sent = 0
 let playing = false
-/** A run that begins again under a thumb waits for the thumb: nobody can press the moment a menu goes away. */
-let waiting = false
+/** What is left of the count before a run goes on. Nobody can hold the right key the moment a screen goes away. */
+let countInMs = 0
 /** Whether this run has gone on for long enough to count as practice for everybody. */
 let counted = false
 const COUNTS_AFTER_MS = 5000
@@ -202,6 +203,7 @@ const restart = (): void => {
     session.ghost = makeGhost(session)
     session.bot = session.makeBot?.() ?? null
     counted = false
+    countInMs = 0
     sparks.restart(session.run)
     view.clearGhost()
     hud.clear()
@@ -233,8 +235,6 @@ const hand = (): Hand => {
     return byTouch ? (choices.touch.oneThumb ? 'thumb' : 'touch') : 'keys'
 }
 let controllerKeys = 0
-/** Down since the press that left the menu. They count again once let go: that press must not hop as well. */
-let stale = 0
 
 /** The keys for one step, from everything the player can hold. */
 const keysHeld = (run: Run): number => {
@@ -332,7 +332,7 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t
 
 /** Turn the view by a drag or a stick, in radians, with whatever help the settings give a coarse hand. */
 const turnBy = (left: number, up: number): void => {
-    if (playing && !waiting && session.bot === null) {
+    if (playing && countInMs === 0 && session.bot === null) {
         yaw += helpTurn(sparks.helped(session.run), yaw, left)
         pitch = clamp(pitch + up, -0.9, 0.7)
     }
@@ -346,22 +346,15 @@ const readHands = (elapsedMs: number): void => {
     const connected = controller()
     controllerKeys = 0
     if (connected !== null) {
-        const { keys: pushed, look, actions, used } = readController(connected, session.settings.ski !== null)
+        const { keys: pushed, look, actions, used } = readController(connected, session.settings.ski !== null, !playing)
         controllerUsed ||= used
-        stale = playing ? stale & pushed : pushed
-        controllerKeys = pushed & ~stale
+        controllerKeys = pushed
         // The slider sits at 2.2 for a mouse, so that is this stick's normal speed too.
         const turned = (LOOK_DEG_PER_S * (choices.sensitivity / 2.2) * DEGREE * Math.min(elapsedMs, 120)) / 1000
         turnBy(-look.x * turned, -look.y * turned * DRAG_PITCH_SHARE)
         for (const action of actions) {
             act(action)
         }
-        if (controllerKeys !== 0 || look.x !== 0 || look.y !== 0) {
-            waiting = false
-        }
-    }
-    if (touch.pad.touching()) {
-        waiting = false
     }
     showHand()
 }
@@ -373,16 +366,18 @@ const act = (action: 'restart' | 'menu' | 'confirm' | 'checkpoint'): void => {
     }
     if (!playing) {
         if (action === 'confirm' || action === 'menu') {
-            if (canResume()) {
+            if (pauseScreen.shown() || canResume()) {
                 resume()
             } else {
                 play(false)
             }
+        } else if (action === 'restart' && pauseScreen.shown()) {
+            again()
         }
     } else if (action === 'restart') {
         restart()
     } else if (action === 'menu') {
-        setPlaying(false)
+        pause()
     } else if (action === 'checkpoint') {
         keys |= RESPAWN
     }
@@ -396,7 +391,8 @@ const showHand = (): void => {
     const skiing = session.settings.ski !== null
     const visible = playing || peeking
     const watching = session.bot !== null && playing
-    const state = JSON.stringify([now, skiing, visible, watching, choices.touch])
+    const over = session.run.phase === 'finished'
+    const state = JSON.stringify([now, skiing, visible, watching, over, choices.touch])
     if (state === shown) {
         return
     }
@@ -407,7 +403,11 @@ const showHand = (): void => {
     const { size, opacity, oneThumb } = choices.touch
     const buttons = visible && (now === 'touch' || now === 'thumb')
     element('pad').hidden = !visible || now === 'keys'
-    touch.show(buttons ? { size, opacity, oneThumb, skiing, watching } : null)
+    touch.show(buttons ? { size, opacity, oneThumb, skiing, watching, over } : null)
+    if (visible && !buttons) {
+        // Another hand plays, and a button nobody sees must not answer. In a pause the fingers keep theirs.
+        touch.pad.setButtons([])
+    }
     if (!playing) {
         // Drawn again only for another hand: a slider must not be swapped out under a finger.
         if (before !== now && !element('menu').hidden) {
@@ -415,23 +415,19 @@ const showHand = (): void => {
         }
     } else if (before === 'gamepad' && controller() === null && !watching) {
         // The controller went away in the middle of a run.
-        if (buttons) {
-            pause()
-        } else {
-            setPlaying(false)
-        }
+        interrupt()
     }
-}
-
-/** Hold the run still until a hand is on it. What was held before does not count: the buttons light up again. */
-const pause = (): void => {
-    waiting = true
-    sent = 0
 }
 
 const frame = (elapsedMs: number): void => {
     readHands(elapsedMs)
-    if (playing && !waiting) {
+    if (playing && countInMs > 0) {
+        countInMs = Math.max(0, countInMs - Math.min(elapsedMs, 120))
+        if (countInMs === 0 && hand() === 'keys' && document.pointerLockElement === null) {
+            // Browsers refuse the mouse for a second after Esc.
+            captureMouse()
+        }
+    } else if (playing) {
         owedMs += Math.min(elapsedMs, 120)
         while (owedMs >= session.wallMs) {
             tick(yaw)
@@ -470,11 +466,11 @@ const frame = (elapsedMs: number): void => {
     })
     const now = hand()
     const wanted = hud.update(run, {
-        keys: sent,
+        keys: countInMs > 0 ? keysHeld(run) : sent,
         watching: session.bot === null ? null : (watched ?? THE_BOT),
         ghost: rival?.label ?? '',
         hand: now,
-        waiting,
+        countIn: beatAt(countInMs),
         highIsFine: sparks.use() === 'dare',
     })
     if (now === 'touch' || now === 'thumb') {
@@ -486,7 +482,7 @@ const frame = (elapsedMs: number): void => {
         }
         touch.light(lit)
     }
-    const moving = playing && !waiting
+    const moving = playing && countInMs === 0
     sound.update(moving ? Math.hypot(v.x, v.y, v.z) : 0, moving && mover.onRamp)
 }
 
@@ -517,19 +513,41 @@ const keyBit = (code: string): number => {
     return KEYS[code] ?? 0
 }
 
-const setPlaying = (on: boolean): void => {
-    if (on) {
-        rivals.rest()
-    }
-    session.paused = !on && playing && session.run.phase !== 'finished' && session.run.tick > 0
-    playing = on
+/** Forget what is held. Not for a pause: a thumb or a key that stays down goes on holding after it. */
+const letGo = (): void => {
     keys = 0
-    if (!on && document.pointerLockElement !== null) {
+    touch.pad.release()
+}
+
+/** One of three is on the screen: the run, the pause screen over it, or the menu. */
+const showStage = (stage: 'run' | 'pause' | 'menu'): void => {
+    playing = stage === 'run'
+    if (stage === 'menu') {
+        letGo()
+    }
+    menu.show(stage === 'menu')
+    pauseScreen.show(stage === 'pause', clockText(session.run.timeMs))
+    element('hud').hidden = stage === 'menu'
+}
+
+/** The run stands still, whatever the reason. A run that is over has nothing to go back to: that is the menu. */
+const pause = (): void => {
+    if (!playing) {
+        return
+    }
+    session.paused = session.run.phase !== 'finished'
+    showStage(session.paused ? 'pause' : 'menu')
+    // Last, and only where there is one: an iPhone has no pointer lock, nor the function that lets go of it.
+    if (document.pointerLockElement) {
         document.exitPointerLock()
     }
-    touch.pad.release()
-    menu.show(!on)
-    element('hud').hidden = !on
+}
+
+/** Something other than the player stopped the play. A result on the screen may stay there. */
+const interrupt = (): void => {
+    if (session.run.phase !== 'finished') {
+        pause()
+    }
 }
 
 /** Raw counts where the browser has them; some refuse the option, so ask again without it. */
@@ -552,32 +570,36 @@ const play = (bot: boolean): void => {
     watched = null
     session = makeSession(bot ? makeGuide : null)
     restart()
-    waiting = false
     begin()
 }
 
 const begin = (): void => {
     sound.start()
-    setPlaying(true)
+    rivals.rest()
+    session.paused = false
+    showStage('run')
     if (hand() === 'keys') {
         captureMouse()
     }
 }
 
+/** Back into the run that stands still, exactly where it was, after a count: at once, nobody has a hand on it yet. */
 const resume = (): void => {
-    if (!canResume()) {
-        play(false)
-        return
-    }
-    waiting = false
-    if (hand() !== 'keys' && session.bot === null) {
-        pause()
-    }
+    const { phase, mover } = session.run
+    const stands = phase === 'ready' && mover.onGround && Math.hypot(mover.velocity.x, mover.velocity.z) < 1
+    countInMs = session.bot === null && !stands ? COUNT_IN_MS : 0
     begin()
 }
+const again = (): void => {
+    letGo()
+    restart()
+    begin()
+}
+const pauseScreen = createPauseScreen(element('pause'), { resume, restart: again, leave: () => showStage('menu') })
 
 const touch = createTouchLayer(element('pad'), (button) => {
-    if (button === 'restart' || button === 'menu') {
+    // The finger that was on one when the pause came lifts under the pause screen.
+    if (playing && (button === 'restart' || button === 'menu')) {
         act(button)
     }
 })
@@ -585,6 +607,7 @@ const touch = createTouchLayer(element('pad'), (button) => {
 /** Only while the menu still shows the run that waits: another course, or a moved slider, means another run. */
 const canResume = (): boolean =>
     session.paused &&
+    session.run.tick > 0 &&
     session.course.spec.id === choices.course &&
     JSON.stringify(session.settings) === JSON.stringify(choices.settings) &&
     sparks.use() === choices.sparks
@@ -616,6 +639,7 @@ const stillWanted = (board: string): boolean =>
     board === boardKey(choices.course, choices.settings) &&
     choices.sparks === null &&
     !playing &&
+    !pauseScreen.shown() &&
     !document.hidden &&
     document.querySelector('dialog[open]') === null
 /** The player pressed to race somebody. Their run is played again first, which takes a moment. */
@@ -640,7 +664,6 @@ const watch = async (id: PersonId): Promise<void> => {
         session = makeSession(() => playerOf(run))
         watched = run.label
         restart()
-        waiting = false
         begin()
     }
 }
@@ -672,12 +695,12 @@ const menu = createMenu(element('menu'), choices, {
 })
 
 document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement === null && playing) {
-        setPlaying(false)
+    if (document.pointerLockElement === null) {
+        pause()
     }
 })
 document.addEventListener('mousemove', (event) => {
-    if (!playing || session.bot !== null) {
+    if (!playing || countInMs > 0 || session.bot !== null) {
         return
     }
     // 0.022 degrees a count is what a sensitivity of 1 has meant in these games since Quake.
@@ -707,23 +730,35 @@ for (const type of ['gesturestart', 'gesturechange']) {
 }
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-        if (playing) {
-            setPlaying(false)
-        }
+        letGo()
+        interrupt()
         sound.rest()
     }
 })
+// The buttons move from under the thumbs.
+matchMedia('(orientation: portrait)').addEventListener('change', () => {
+    if (byTouch && session.bot === null) {
+        interrupt()
+    }
+})
 document.addEventListener('keydown', (event) => {
-    if (!playing || event.repeat) {
+    // A key held through a pause, or through another window, only says so by repeating.
+    const bit = playing || pauseScreen.shown() ? keyBit(event.code) : 0
+    keys |= bit
+    if (pauseScreen.shown() && event.code === 'KeyR' && !event.repeat) {
+        again()
         return
     }
-    const bit = keyBit(event.code)
+    if (!playing) {
+        return
+    }
     if (bit !== 0) {
         event.preventDefault()
         byTouch = false
         controllerUsed = false
-        waiting = false
-        keys |= bit
+    }
+    if (event.repeat) {
+        return
     }
     if (event.code === 'KeyR') {
         restart()
@@ -735,7 +770,7 @@ document.addEventListener('keydown', (event) => {
         sound.toggle()
     }
     if (event.code === 'Escape') {
-        setPlaying(false)
+        pause()
     }
 })
 document.addEventListener('keyup', (event) => {
@@ -744,9 +779,6 @@ document.addEventListener('keyup', (event) => {
 document.addEventListener('mousedown', (event) => {
     if (!playing) {
         return
-    }
-    if (hand() === 'keys') {
-        waiting = false
     }
     if (event.button === 2) {
         keys |= session.settings.ski === null ? 0 : JET
@@ -761,9 +793,12 @@ document.addEventListener('mouseup', (event) => {
     }
 })
 document.addEventListener('contextmenu', (event) => event.preventDefault())
+// Another window, or what a phone pulls down over the page: a notification, the control center. Some phones say only this.
 globalThis.addEventListener('blur', () => {
     keys = 0
+    interrupt()
 })
+globalThis.addEventListener('pagehide', interrupt)
 
 // For pictures: ?bot=expert&at=12 plays the bot to 12 seconds and holds still.
 const at = params.get('at')

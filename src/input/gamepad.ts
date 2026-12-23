@@ -55,11 +55,18 @@ const shaped = (value: number): number => {
     return size < REST ? 0 : Math.sign(value) * ((Math.min(1, size) - REST) / (1 - REST)) ** 2
 }
 
-export const createControllerReader = (): ((controller: Controller, skiing: boolean) => ControllerState) => {
+/** `inMenu` is whether the buttons press something else than the game. */
+export const createControllerReader = (): ((
+    controller: Controller,
+    skiing: boolean,
+    inMenu?: boolean,
+) => ControllerState) => {
     let before = new Set<number>()
+    /** A press made in the menu is still down: it must not hop as well. What was held before the menu counts on. */
+    let spent = false
     let from = -1
 
-    return ({ index, axes, buttons }, skiing) => {
+    return ({ index, axes, buttons }, skiing, inMenu = false) => {
         const down = new Set(buttons.flatMap((button, i) => (button.pressed || button.value > 0.4 ? [i] : [])))
         if (index !== from) {
             // A button held while the controller connects is how it connects, not a press.
@@ -69,6 +76,8 @@ export const createControllerReader = (): ((controller: Controller, skiing: bool
         const isDown = (...wanted: number[]): boolean => wanted.some((i) => down.has(i))
         const went = (...wanted: number[]): boolean => wanted.some((i) => down.has(i) && !before.has(i))
         const [steerX = 0, steerY = 0, lookX = 0, lookY = 0] = axes
+        spent = down.has(FACE_DOWN) && (spent || (inMenu && went(FACE_DOWN)))
+        const hop = spent ? BUMPERS : [FACE_DOWN, ...BUMPERS]
         let keys = 0
         if (steerX < -STRAFE_FROM || isDown(DPAD.left)) {
             keys |= LEFT
@@ -80,10 +89,10 @@ export const createControllerReader = (): ((controller: Controller, skiing: bool
         }
         // The right thumb is on the look stick, so everything it would hold is on the index fingers too.
         if (skiing) {
-            keys |= isDown(FACE_DOWN, LEFT_TRIGGER, ...BUMPERS) ? SKI : 0
+            keys |= isDown(LEFT_TRIGGER, ...hop) ? SKI : 0
             keys |= isDown(RIGHT_TRIGGER) ? JET | SKI : 0
         } else {
-            keys |= isDown(FACE_DOWN, ...BUMPERS) ? JUMP : 0
+            keys |= isDown(...hop) ? JUMP : 0
         }
         const actions: ControllerAction[] = []
         if (went(FACE_DOWN)) {

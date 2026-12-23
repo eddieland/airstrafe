@@ -9,6 +9,8 @@ export interface TouchLook {
     skiing: boolean
     /** Only watching the bot: the way back to the menu, and nothing to steer with. */
     watching: boolean
+    /** There is no run to pause any more: that button goes to the menu. */
+    over: boolean
 }
 
 export interface TouchLayer {
@@ -66,7 +68,11 @@ export const createTouchLayer = (root: HTMLElement, onTap: (button: ButtonId) =>
             const corner = id === 'menu' || id === 'restart' ? ' corner' : ''
             element.className = `touch-button${corner}`
             const icon = `<svg viewBox="0 0 24 24"><path d="${ICONS[id]}"/></svg>`
-            element.innerHTML = `${icon}<span>${BUTTON_NAMES[id]}</span>`
+            element.innerHTML = `${icon}<span></span>`
+        }
+        const name = element.querySelector('span')
+        if (name !== null) {
+            name.textContent = id === 'menu' && look?.over === true ? 'MENU' : BUTTON_NAMES[id]
         }
         Object.assign(element.style, {
             left: `${x - r}px`,
@@ -80,12 +86,18 @@ export const createTouchLayer = (root: HTMLElement, onTap: (button: ButtonId) =>
     const place = (): void => {
         const width = root.clientWidth
         const height = root.clientHeight
-        const all = look === null || width === 0 ? [] : layoutPad({ width, height, safe: safeSides(root) }, look)
-        const buttons = look?.watching === true ? all.filter(({ keys }) => keys === 0) : all
+        if (look === null) {
+            // Only out of sight. A thumb that stays down through a pause still holds its button after it.
+            drawn = new Map()
+            root.replaceChildren()
+            return
+        }
+        const all = width === 0 ? [] : layoutPad({ width, height, safe: safeSides(root) }, look)
+        const buttons = look.watching ? all.filter(({ keys }) => keys === 0) : all
         pad.setButtons(buttons)
         drawn = new Map(buttons.map((button) => [button.id, draw(button)]))
         root.replaceChildren(...drawn.values())
-        root.style.setProperty('--strength', String(look?.opacity ?? 1))
+        root.style.setProperty('--strength', String(look.opacity))
         // How far up from the bottom the thumbs' buttons reach, for what has to stay clear of them.
         const highest = Math.min(height, ...buttons.filter(({ keys }) => keys !== 0).map(({ y, r }) => y - r))
         document.documentElement.style.setProperty('--pad-height', `${height - highest}px`)
@@ -115,6 +127,18 @@ export const createTouchLayer = (root: HTMLElement, onTap: (button: ButtonId) =>
         }
     })
     listen('touchcancel', (touch) => pad.up(touch.identifier))
+    // Fingers can lift unseen while something covers the page. A touch anywhere else tells which are left.
+    for (const type of ['touchstart', 'touchend'] as const) {
+        document.addEventListener(
+            type,
+            ({ target, touches }) => {
+                if (target !== root) {
+                    pad.keepOnly(new Set([...touches].map(({ identifier }) => identifier)))
+                }
+            },
+            { capture: true, passive: true },
+        )
+    }
 
     return {
         pad,

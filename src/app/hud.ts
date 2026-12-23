@@ -2,7 +2,7 @@ import type { Course } from '../core/course.ts'
 import { FORWARD, JET, JUMP, LEFT, RIGHT, SKI } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
 import { strafeToward } from '../input/steer.ts'
-import { AGAIN, GO_ON, holdWord, sectionHint, startHint } from './words.ts'
+import { AGAIN, holdWord, readyHint, sectionHint, startHint } from './words.ts'
 import type { Hand } from './words.ts'
 
 export interface HudState {
@@ -11,8 +11,8 @@ export interface HudState {
     watching: string | null
     ghost: string
     hand: Hand
-    /** The run stands still until the player touches something. */
-    waiting: boolean
+    /** The run goes on in this many beats. 0 while it runs. */
+    countIn: number
     /** There is something to fetch up there, so the coach leaves it alone. */
     highIsFine: boolean
 }
@@ -94,6 +94,9 @@ const wantedKeys = (run: Run): number => {
     return climbing && mover.onGround ? JET : SKI
 }
 
+/** What to have a finger on when the count ends, on any course. */
+const readyKey = (run: Run): number => (run.settings.ski === null ? strafeToward(run) : SKI)
+
 /** The bot that shows how it is done, as the hints say it. */
 export const THE_BOT = 'the bot'
 
@@ -112,6 +115,7 @@ export const createHud = (root: HTMLElement): Hud => {
     const progress = part('progress')
     const energy = part('energy')
     const banner = part('banner')
+    const count = part('count-in')
     const fill = document.createElement('i')
     progress.append(fill)
     const charge = document.createElement('i')
@@ -166,7 +170,7 @@ export const createHud = (root: HTMLElement): Hud => {
             banner.textContent = ''
         },
         update(run, state) {
-            const { keys, watching, ghost, hand, waiting } = state
+            const { keys, watching, ghost, hand, countIn } = state
             const isBot = watching !== null
             const v = run.mover.velocity
             clock.textContent = clockText(run.timeMs)
@@ -174,7 +178,9 @@ export const createHud = (root: HTMLElement): Hud => {
             speed.textContent = Math.hypot(v.x, v.z).toFixed(0)
             // Somebody from the board does it their way, which the hints would only argue with.
             const hinted = watching === null || watching === THE_BOT
-            hint.textContent = waiting ? GO_ON[hand] : hinted ? hintFor(run, state) : ''
+            const ready = countIn > 0 ? readyKey(run) : 0
+            hint.textContent = countIn > 0 ? readyHint(hand, ready) : hinted ? hintFor(run, state) : ''
+            count.textContent = countIn > 0 ? String(countIn) : ''
             split.hidden = performance.now() > splitUntil
             pad.hidden = isBot || hand !== 'keys'
             for (const { lamp, bit } of lamps) {
@@ -186,7 +192,7 @@ export const createHud = (root: HTMLElement): Hud => {
             fill.style.width = `${(run.phase === 'finished' ? 1 : here / all) * 100}%`
             energy.hidden = run.settings.ski === null
             charge.style.height = `${(run.mover.energy / (run.settings.ski?.energy ?? 1)) * 100}%`
-            const wanted = isBot ? 0 : wantedKeys(run)
+            const wanted = isBot ? 0 : ready || wantedKeys(run)
             return (keys & wanted) === wanted ? 0 : wanted
         },
         split(timeMs, deltaMs, against) {
