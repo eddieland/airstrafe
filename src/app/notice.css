@@ -51,7 +51,7 @@
     max-height: min(84dvh, 560px);
     padding: 18px 20px 20px;
     border: 1px solid var(--warm);
-    background: rgb(6 16 26 / 95%);
+    background: rgb(6 16 26);
 }
 
 .notice h2 {

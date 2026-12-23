@@ -9,7 +9,7 @@ test('a title loses its number and its prefix, and starts with a capital', () =>
 })
 
 test('work a player never sees is left out', () => {
-    const titles = ['chore: tidy (#1)', 'ci(shots): faster (#2)', 'docs: say more (#3)', 'Bump three (#4)', 'Initial commit']
+    const titles = ['chore: tidy (#1)', 'ci(shots): faster (#2)', 'docs: say more (#3)', 'Bump three to 0.188 (#4)', 'Initial commit']
     for (const title of titles) assert.equal(wordsOf(title), null, title)
 })
 

@@ -105,19 +105,23 @@ export const makeNoticeDoor = (): HTMLElement[] => {
         const frame = make('div', '', 'notice-frame')
         frame.append(title, body, ok)
         board.append(frame)
-        // A press beside the board lands on the dialog itself.
+        // A press beside the board lands on the dialog itself, and so does the second of a double press on the door.
         board.addEventListener('click', (event) => {
-            if (event.target === board) {
+            if (event.target === board && performance.now() - opened > 400) {
                 board.close()
             }
         })
         board.addEventListener('close', () => board.remove())
         document.body.append(board)
         board.showModal()
+        const opened = performance.now()
         try {
             const response = await fetch('./changelog.json')
             const changes = (await response.json()) as Change[]
-            body.replaceChildren(make('p', 'Welcome to Airstrafe. New on this server:'), ...list(changes, seen))
+            body.replaceChildren(make('p', 'Welcome to Airstrafe. Lately on this server:'), ...list(changes, seen))
+            if (!board.open) {
+                return
+            }
             seen = changes[0]?.at ?? newest
             remember(seen)
             dot.hidden = true
