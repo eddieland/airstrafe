@@ -1,3 +1,4 @@
+import { makeNoticeDoor } from './notice.ts'
 import type { CourseId } from '../core/play.ts'
 import { clonePreset, steppingOf } from '../core/settings.ts'
 import type { Difficulty, Faults, PresetId, Settings } from '../core/settings.ts'
@@ -107,6 +108,8 @@ export const createMenu = (root: HTMLElement, choices: Choices, play: (bot: bool
             })
             courses.append(button)
         }
+        // First, as on joining a server.
+        panel.append(...noticeDoor)
 
         const start = make('div', '', 'start')
         const go = make('button', 'Play', 'go')
@@ -248,6 +251,7 @@ export const createMenu = (root: HTMLElement, choices: Choices, play: (bot: bool
         refreshNote()
     }
     let wasOpen = false
+    const noticeDoor = makeNoticeDoor()
     draw()
     return {
         show(on) {
