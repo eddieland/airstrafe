@@ -35,6 +35,9 @@ npm run measure -- --course none --faults
 npm run measure -- --touch --course first-light --preset easy
 npm run shots
 npm run phone -- --shots /tmp/phone
+npm run ladder -- --course first-light
+npm run alien -- --course first-light --preset cs16 --minutes 5
+npm run film -- --course long-water --preset easy --bot alien --out /tmp/alien.mp4
 ```
 
 ## On a phone
@@ -65,6 +68,7 @@ npm run phone -- --shots /tmp/phone
   none. Each of the eight faults is a switch and each difficulty is a slider, in the menu.
 - `src/input`: thumbs and controllers, turned into the view angle and keys the core takes, and a bot that plays with
   thumbs on the real button layout. No DOM.
+- `src/ladder`: seven people who surf, how they practice, and Alien's runs as lists of steps. Same rules as the core.
 - `src/app`: the picture, the sound, the menu, the timer, the ghost.
 - **First Light**: four ramps, one idea each, about 20 seconds when it goes well.
 - **Long Water**: eleven ramps with curves, side changes, a climb and long gaps, about 40 seconds when it goes well.
@@ -142,6 +146,84 @@ of glass, lands beside buttons, presses later, and lets small errors be. Clean r
   let a thumb that aimed at nothing finish. A test now wiggles a thumb and demands that it never gets a clean run.
 - **On Open Hills thumbs are still far behind** for a beginner: 28% with two and 36% with one, against 64%.
 
+## The ladder
+
+![The board of First Light, with Alien's row open](shots/board.jpg)
+
+Seven surfers have a board for every course and preset, in the menu. It names the one just ahead of you. Press anybody
+to race them as a ghost or to watch them.
+
+- **Each is a person:** reaction, aim, turning speed, key timing, choice of line, how far they look ahead, how soon they
+  are over a mistake, and how calm they stay near a record. Each also has a style and a mistake of their own. Pip holds
+  forward and stares at the ramp, Dozer turns too far, Vex takes the greedy line and shakes when it goes well.
+- **They practice when you do:** a little every day since your first visit, and a little for every run you make. It
+  sticks slowly, with plateaus and bad days, and part of it carries over to the other courses.
+- **Talent is a ceiling** that practice approaches and never passes, which a test checks over random people, seeds and
+  amounts. Dozer starts better than Moss and soon stops getting better. Moss starts near the bottom and ends near Sable.
+- **It is all worked out in your browser** from one random number, the date and your count of runs, and kept there. No
+  server. The same number, days and runs give the same board.
+
+Clean share and median time in seconds, on the first day and at the ceiling (as if after endless practice). 100 runs
+each (40 on Long Water), every one with another seed. The median counts all runs, falls included; "gives up" means that
+more than half did not finish in 4 minutes.
+
+<!-- ladder -->
+
+| Course      | Preset | When      | Pip          | Dozer        | Moss         | Juno       | Vex        | Sable      |
+| ----------- | ------ | --------- | ------------ | ------------ | ------------ | ---------- | ---------- | ---------- |
+| First Light | Easy   | First day | 0%, gives up | 0%, 90.9     | 0%, 131.9    | 96%, 22.2  | 100%, 18.7 | 100%, 17.1 |
+| First Light | Easy   | Ceiling   | 20%, 44.8    | 57%, 21.6    | 100%, 16.5   | 100%, 20.1 | 100%, 17.1 | 100%, 16.7 |
+| First Light | Source | First day | 0%, gives up | 0%, 130.4    | 0%, gives up | 75%, 21.8  | 61%, 17.8  | 93%, 16.9  |
+| First Light | Source | Ceiling   | 3%, 60.7     | 32%, 19.8    | 97%, 17.6    | 99%, 19.0  | 85%, 16.3  | 93%, 16.5  |
+| First Light | 1.6    | First day | 0%, gives up | 0%, 121.0    | 0%, gives up | 71%, 20.8  | 70%, 16.9  | 94%, 16.5  |
+| First Light | 1.6    | Ceiling   | 2%, 52.1     | 31%, 19.5    | 100%, 17.3   | 99%, 18.6  | 88%, 16.0  | 100%, 16.2 |
+| Long Water  | Easy   | First day | 0%, gives up | 0%, gives up | 0%, gives up | 10%, 65.4  | 55%, 45.7  | 100%, 39.3 |
+| Long Water  | Easy   | Ceiling   | 0%, 130.1    | 5%, 62.8     | 100%, 41.7   | 98%, 44.8  | 100%, 38.7 | 100%, 39.1 |
+| Long Water  | Source | First day | 0%, gives up | 0%, gives up | 0%, gives up | 0%, 81.8   | 28%, 48.4  | 73%, 36.3  |
+| Long Water  | Source | Ceiling   | 0%, gives up | 0%, 64.5     | 85%, 39.0    | 80%, 40.2  | 63%, 34.6  | 85%, 35.2  |
+| Long Water  | 1.6    | First day | 0%, gives up | 0%, gives up | 0%, gives up | 0%, 90.1   | 30%, 46.0  | 93%, 36.5  |
+| Long Water  | 1.6    | Ceiling   | 0%, gives up | 3%, 60.2     | 95%, 38.3    | 75%, 39.7  | 83%, 35.6  | 98%, 36.1  |
+| Open Hills  | Ski    | First day | 56%, 53.8    | 72%, 41.2    | 58%, 49.7    | 67%, 35.9  | 79%, 36.7  | 90%, 34.9  |
+| Open Hills  | Ski    | Ceiling   | 78%, 39.6    | 82%, 36.0    | 90%, 32.7    | 89%, 33.2  | 93%, 33.6  | 98%, 32.5  |
+
+<!-- /ladder -->
+
+### Alien
+
+Alien does not react. It plans: it plays the same simulation forward from thousands of moments at once, keeps the most
+promising, and goes on until one is over the line. It gets no other physics and no other input than a player, one view
+angle and one set of keys a step, and never uses the checkpoint key. The runs it found are lists of steps in
+`src/ladder/plans`, and a test replays every one and checks its time to the millisecond and that it never falls. In
+the game it starts with its first idea and gets to the best as you play.
+
+<!-- alien -->
+
+| Course      | Preset | Expert bot | Alien   | Ahead by | Nobody is under | In the air |
+| ----------- | ------ | ---------- | ------- | -------- | --------------- | ---------- |
+| First Light | Easy   | 20.00 s    | 13.13 s | 34%      | 10.6 s          | 74%        |
+| First Light | Source | 18.18 s    | 13.12 s | 28%      | 10.3 s          | 49%        |
+| First Light | 1.6    | 17.81 s    | 13.51 s | 24%      | 10.4 s          | 61%        |
+| Long Water  | Easy   | 42.45 s    | 26.53 s | 38%      | 21.0 s          | 81%        |
+| Long Water  | Source | 37.95 s    | 27.42 s | 28%      | 20.8 s          | 53%        |
+| Long Water  | 1.6    | 38.12 s    | 32.70 s | 14%      | 20.6 s          | 68%        |
+| Open Hills  | Ski    | 32.04 s    | 16.66 s | 48%      | -               | 85%        |
+
+<!-- /alien -->
+
+- **"Nobody is under"** is a bound, not a time anybody could reach. It takes the speed Alien crosses the start line
+  with, the shortest path through the checkpoint lines, a perfect strafe at every step, and all the height of the course
+  turned into speed at once. It leaves out that a ramp is needed to do that, and on Easy it leaves out the strafe
+  assist. So the best possible run lies somewhere between the two columns, and Alien's are the best found, not the best there are.
+- **It skips no ramp.** It may, and the search tried: a run that flew past the last ramp of Long Water was once the best
+  and is not any more. What wins is speed. On Long Water, Easy, it reaches 3,455 units a second, and only touches each
+  ramp to turn: four fifths of the run are in the air.
+- **No hand could play them.** Alien turns its view by any angle from one step to the next, which the rules allow and a
+  wrist does not. Watching it, the camera looks where it goes instead.
+- **Before the clock starts it circles on the platform** and hops up to speed. The clock starts at the platform's edge,
+  so that is free, for you as well.
+- **On Open Hills** the jet gives more the faster you already rise. Alien leaves the ground 7 seconds before the finish,
+  climbs 7,800 units and comes down behind the line.
+
 ## Three directions
 
 1. **Pure surf, taught properly.** Ten short courses, daily ghosts, medals. The gap nobody fills is the first hour: say
@@ -163,7 +245,8 @@ I would take the first. Its next piece is a helper that shows where you will lan
 - **The ramp bug is acted out by a seeded die,** at odds I picked, because this collision code does not have the fault.
   It is off in the 1.6 preset, for want of a source.
 - **The player is an upright cylinder** and cannot crouch.
-- **A best run counts only for the exact settings it was made with.** Before you have one, the ghost is the bot.
+- **A best run counts only for the exact settings it was made with,** and so does a board. Before you have a run, the
+  ghost is the bot.
 
 ## Not checked by anyone yet
 
@@ -171,6 +254,7 @@ I would take the first. Its next piece is a helper that shows where you will lan
 - **A real phone.** The touch controls were played in Chrome with emulated phones and real multi-touch events. Safari's
   own habits, the notch, the heat and the frame rate are untested.
 - **A real controller.** Only a made-up one.
+- The people on the ladder. Their limits are set by hand to be believable, not measured from players.
 - Speed on a real GPU. The pictures come from a software renderer.
 - The sound. It has never been heard.
 - A person finishing a run. A script did, through keyboard and mouse events in the browser: 20.06 seconds, no falls,

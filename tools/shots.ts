@@ -12,6 +12,7 @@ const SHOTS: [string, string][] = [
     ['gap', 'course=long-water&preset=cs16&bot=expert&seed=2&at=26&pitch=-0.2'],
     ['open-hills', 'course=open-hills&preset=ski&bot=expert&seed=2&at=11&pitch=-0.18'],
     ['menu', 'course=long-water&preset=cs16'],
+    ['board', 'course=first-light&preset=easy'],
 ]
 const root = fileURLToPath(new URL('..', import.meta.url))
 const only = process.argv[2]
@@ -22,7 +23,8 @@ mkdirSync(`${root}/shots`, { recursive: true })
 let bad = 0
 
 const take = async ([name, query]: [string, string]): Promise<void> => {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 })
+    const height = name === 'board' ? 860 : 720
+    const page = await browser.newPage({ viewport: { width: 1280, height }, deviceScaleFactor: 2 })
     page.on('console', (message) => {
         // Reading a software-drawn page back stalls the driver, and it says so.
         const stall = message.text().includes('GPU stall due to ReadPixels')
@@ -35,10 +37,21 @@ const take = async ([name, query]: [string, string]): Promise<void> => {
         bad += 1
         process.stdout.write(`${name}: ${error.message}\n`)
     })
+    if (name === 'board') {
+        // A month in, with a seed of its own, so that the picture is the same each time.
+        await page.addInitScript(() => {
+            const world = { seed: 7, since: Math.floor(Date.now() / 86_400_000) - 30, runs: { 'first-light': 40 } }
+            localStorage.setItem('airstrafe/world/1', JSON.stringify(world))
+        })
+    }
     await page.goto(`http://localhost:5199/?gl=1&${query}`)
     await page.waitForSelector('html[data-ready="1"]', { timeout: 60_000 })
     if (name === 'menu') {
         await page.click('summary')
+    }
+    if (name === 'board') {
+        await page.waitForSelector('.board[data-busy="false"]', { timeout: 60_000 })
+        await page.click('.board-row:has-text("Alien")')
     }
     await page.screenshot({ path: `${root}/shots/${name}.jpg`, type: 'jpeg', quality: 86 })
     await page.close()

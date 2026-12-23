@@ -2,6 +2,10 @@ import { makeNoticeDoor } from './notice.ts'
 import type { CourseId } from '../core/play.ts'
 import { clonePreset, steppingOf } from '../core/settings.ts'
 import type { Difficulty, Faults, PresetId, Settings } from '../core/settings.ts'
+import { createBoardView } from './board-view.ts'
+import type { BoardActions } from './board-view.ts'
+import type { Row } from './rivals.ts'
+import type { PersonId } from '../ladder/people.ts'
 import type { TouchChoices } from './store.ts'
 import { helpFor } from './words.ts'
 import type { Hand } from './words.ts'
@@ -18,9 +22,14 @@ export interface Choices {
 export interface Menu {
     /** Draws it again: what it offers depends on what the player steers with, and on whether a run is waiting. */
     show: (on: boolean) => void
+    /** Somebody on the board got faster. */
+    refreshBoard: () => void
 }
 
-export interface MenuActions {
+export interface MenuActions extends BoardActions {
+    board: () => { rows: Row[]; next: Row | null; raced: PersonId | null }
+    /** The course or a setting changed. */
+    chose: () => void
     play: (bot: boolean) => void
     resume: () => void
     canResume: () => boolean
@@ -108,8 +117,15 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
     resume.addEventListener('click', actions.resume)
     const go = make('button')
     go.addEventListener('click', () => play(false))
+    const board = createBoardView(actions)
+    const refreshBoard = (): void => {
+        const { rows, next, raced } = actions.board()
+        board.draw(rows, next, raced)
+    }
     /** What follows from the settings, on every move of a slider. */
     const refresh = (): void => {
+        actions.chose()
+        refreshBoard()
         const goesOn = actions.canResume()
         resume.hidden = !goesOn
         go.className = goesOn ? '' : 'go'
@@ -304,7 +320,7 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
         })
 
         const help = helpFor(hand, skiing)
-        panel.append(courses, start, thumbs, presets, make('p', help, 'help'), more)
+        panel.append(courses, start, thumbs, presets, make('p', help, 'help'), board.root, more)
         root.replaceChildren(panel)
         refresh()
     }
@@ -318,5 +334,6 @@ export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuAct
             }
             root.hidden = !on
         },
+        refreshBoard,
     }
 }

@@ -296,6 +296,87 @@ summary {
     cursor: pointer;
 }
 
+/* The board: who surfs this course, and how fast. */
+.board {
+    margin: 16px 0;
+}
+
+.panel .offer {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    border-color: var(--cold);
+    text-align: left;
+}
+
+.offer span {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+}
+
+.board ol {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.board li {
+    border-top: 1px solid rgb(246 234 217 / 14%);
+}
+
+.panel .board-row {
+    display: grid;
+    grid-template-columns: 1fr 64px 92px;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 4px;
+    border: 0;
+    border-radius: 4px;
+    text-align: left;
+}
+
+.board-row span {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.board-row svg {
+    width: 64px;
+    height: 18px;
+    fill: none;
+    stroke: var(--cold);
+    stroke-linejoin: round;
+    stroke-width: 1.5;
+}
+
+.board li.you {
+    color: var(--warm);
+}
+
+.board li.on strong::after {
+    color: var(--cold);
+    font-weight: 400;
+    content: '  racing';
+}
+
+.board p {
+    margin: 0 4px 10px;
+    font-size: 13px;
+    opacity: 0.85;
+}
+
+.board-do {
+    display: flex;
+    gap: 10px;
+    margin: 0 4px 12px;
+}
+
 /* The menu scrolls up and down and does nothing else: no zoom on a double tap. */
 #menu {
     padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
