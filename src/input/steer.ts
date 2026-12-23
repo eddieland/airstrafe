@@ -2,7 +2,6 @@ import { pointAhead } from '../core/bot.ts'
 import { angleBetween, clamp } from '../core/math.ts'
 import { FORWARD, JUMP, LEFT, RIGHT, SKI } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
-import { steppingOf } from '../core/settings.ts'
 
 /** Degrees the view turns for each CSS pixel dragged, at a drag speed of 1. */
 export const DRAG_DEG_PER_PX = 0.22
@@ -23,52 +22,57 @@ export const strafeToward = (run: Run): number => {
 }
 
 /**
- * At the strafe assist Easy has, a drag toward the line turns this much more, and one away from it this much less.
- * Tuned with the thumb bot. More of the first finishes the lesson for a thumb that only wiggles.
+ * At the strafe assist Easy has, the view is this heavy when it points at the line, and turns freely from further off.
+ * Tuned with the thumb bot, to the least that lets a beginner's thumbs keep up with a beginner's mouse.
  */
-const MORE_TOWARD = 0.15
-const LESS_AWAY = 0.8
-const HELP_AT_ASSIST = 0.6
-/** Looking further away than this is on purpose, and gets neither. */
-const HELP_WITHIN = (40 * Math.PI) / 180
+const HEAVY = 0.2
+const HEAVY_AT_ASSIST = 0.6
+const HEAVY_WITHIN = (5 * Math.PI) / 180
+const FREE_FROM = (20 * Math.PI) / 180
 
 /**
  * What a drag turns the view by, in radians. A thumb is too coarse to hold a look steady, so on touch the strafe
- * assist works on the drag as well. It only ever bends a turn the thumb is making: a thumb that lies still turns
- * nothing, so the game cannot play itself. In the air, on a surf course, and not where the strafe assist is off.
+ * assist steadies it: near the line ahead a drag turns less. It is the same to both sides, and that matters: help that
+ * turned more toward the line than away from it let a thumb that only wiggled finish the course. Once the first ramp
+ * is touched, on a surf course, and not where the strafe assist is off.
  */
 export const helpTurn = (run: Run, yaw: number, turn: number): number => {
     const { mover, course, settings } = run
-    if (turn === 0 || settings.ski !== null || run.phase !== 'running' || mover.onGround) {
+    if (turn === 0 || settings.ski !== null || run.phase !== 'running' || mover.onGround || mover.rampPiece === null) {
         return turn
     }
     const { x, z } = mover.position
     const speed = Math.hypot(mover.velocity.x, mover.velocity.z)
     const ahead = pointAhead(course.line, run.lineIndex, mover.position, 90 + 0.42 * speed)
-    const off = angleBetween(yaw, Math.atan2(x - ahead.x, z - ahead.z))
-    if (Math.abs(off) > HELP_WITHIN) {
-        return turn
-    }
-    const share = Math.min(1, settings.difficulty.strafeAssist / HELP_AT_ASSIST)
-    if (turn * off <= 0) {
-        return turn * (1 - LESS_AWAY * share)
-    }
-    // More, but never past the line on the strength of the help.
-    const most = Math.max(Math.abs(turn), Math.abs(off))
-    return clamp(turn * (1 + MORE_TOWARD * share), -most, most)
+    const off = Math.abs(angleBetween(yaw, Math.atan2(x - ahead.x, z - ahead.z)))
+    const free = clamp((off - HEAVY_WITHIN) / (FREE_FROM - HEAVY_WITHIN), 0, 1)
+    const share = Math.min(1, settings.difficulty.strafeAssist / HEAVY_AT_ASSIST)
+    return turn * (1 - (1 - HEAVY) * (1 - free) * share)
 }
 
-/** A thumb between two buttons still counts as holding the one it left, for this long. */
-const KEPT_MS = 300
-
-/** Looking this far off the way you slide leans that way, in radians. */
+/** On skis, looking this far off the way you slide leans that way, in radians. */
 const LEAN_FROM = 0.06
 
 /** One thumb has no strafe buttons on skis either: the side it looks to is the side the jet pushes to. */
-const leanOf = (run: Run, yaw: number): number => {
+const leanToLook = (run: Run, yaw: number): number => {
     const { x, z } = run.mover.velocity
     const off = Math.hypot(x, z) > 60 ? angleBetween(Math.atan2(-x, -z), yaw) : 0
     return Math.abs(off) < LEAN_FROM ? 0 : off > 0 ? LEFT : RIGHT
+}
+
+/** Further than this beside the line, in a gap, the next ramp is off to one side. */
+const BESIDE_UNITS = 15
+
+/**
+ * The game's own choice of key, for one thumb: on a ramp, into it. In a gap, toward where the next ramp is: holding
+ * that ramp's own key too early would push a player who left the last one low into its nose.
+ */
+const strafeForThumb = (run: Run): number => {
+    const inGap = !run.mover.onRamp && run.course.line[run.lineIndex]?.side === 0
+    if (inGap && Math.abs(run.astray) > BESIDE_UNITS) {
+        return run.astray > 0 ? LEFT : RIGHT
+    }
+    return strafeToward(run)
 }
 
 export interface Hands {
@@ -83,8 +87,6 @@ export interface Hands {
  */
 export const createHands = (): Hands => {
     let going = false
-    let kept = 0
-    let keptMs = 0
     return {
         keysFor(run, { keys, touching }, oneThumb, yaw) {
             if (run.placed !== null && run.phase === 'ready') {
@@ -94,7 +96,7 @@ export const createHands = (): Hands => {
             const wants = oneThumb ? touching : keys !== 0
             if (run.settings.ski !== null) {
                 going ||= wants
-                const held = keys | (oneThumb && going ? SKI | leanOf(run, yaw) : 0)
+                const held = keys | (oneThumb && going ? SKI | leanToLook(run, yaw) : 0)
                 // The jet pushes the way the keys point, and forward is the way to the next gate.
                 return held === 0 ? 0 : held | FORWARD
             }
@@ -105,16 +107,12 @@ export const createHands = (): Hands => {
             }
             going = false
             if (oneThumb) {
-                return (keys & JUMP) | strafeToward(run)
+                return (keys & JUMP) | strafeForThumb(run)
             }
-            const strafe = keys & (LEFT | RIGHT)
-            keptMs = strafe === 0 ? keptMs - steppingOf(run.settings).wallMs : KEPT_MS
-            kept = strafe === 0 && keptMs > 0 ? kept : strafe
-            return (keys & JUMP) | kept
+            return keys & (JUMP | LEFT | RIGHT)
         },
         reset() {
             going = false
-            kept = 0
         },
     }
 }

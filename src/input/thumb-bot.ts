@@ -23,7 +23,7 @@ import { createHands, DRAG_DEG_PER_PX, helpTurn } from './steer.ts'
 export interface Thumb extends Omit<Skill, 'mouseDegPerS'> {
     /** How fast it slides. */
     pxPerS: number
-    /** How far it slides before it has to lift and start again. */
+    /** How far to either side of where it rests it slides before it has to lift and start again. */
     strokePx: number
     /** Time off the glass when it does, or when it goes from one button to another. */
     liftMs: number

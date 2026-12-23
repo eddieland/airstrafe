@@ -25,30 +25,33 @@ for (const oneThumb of [false, true]) {
     })
 }
 
-/** A thumb that holds the right button and slides back and forth, 4 degrees each way, looking at nothing. */
-const wiggle = (id: CourseId, seed: number, degrees: number): Run => {
+/** A thumb that slides back and forth and looks at nothing, while the right key is held for it. */
+const wiggle = (id: CourseId, seed: number, degrees: number, perS: number): Run => {
     const settings = clonePreset('easy')
     const course = makeCourse(id, settings)
     const run = createRun(course, settings)
     const step = createRunner(course, settings)
     const hands = createHands()
     const dt = 1 / settings.difficulty.tickHz
-    const pace = 2 * Math.PI * (0.5 + (seed % 5) * 0.4)
+    const pace = 2 * Math.PI * perS
     let yaw = 0
     for (let i = 0; i < 90 / dt && run.phase !== 'finished' && run.falls === 0; i += 1) {
-        const side = course.line.slice(run.lineIndex).find((point) => point.side !== 0)?.side
-        const keys = hands.keysFor(run, { keys: side === -1 ? RIGHT : LEFT, touching: true }, false, 0)
+        const keys = hands.keysFor(run, { keys: 0, touching: true }, true, yaw)
         yaw += helpTurn(run, yaw, ((degrees * Math.PI) / 180) * pace * Math.cos(pace * i * dt + seed) * dt)
         step(run, { yaw: stepsFromRadians(yaw), keys })
     }
     return run
 }
 
-test('the help does not play the game: without steering nobody finishes', () => {
-    const seeds = SEEDS.slice(0, 40)
-    assert.equal(share(seeds.map((seed) => wiggle('first-light', seed, 0))), 0, 'a thumb that lies still')
-    assert.equal(share(seeds.map((seed) => wiggle('long-water', seed, 4))), 0, 'one that wiggles')
-    assert.ok(share(seeds.map((seed) => wiggle('first-light', seed, 4))) < 0.5, 'and rarely the lesson')
+test('the help does not play the game: a thumb that lies still or only wiggles never finishes', () => {
+    for (const id of ['first-light', 'long-water'] as const) {
+        for (const degrees of [0, 2, 4, 6, 8, 10, 15]) {
+            for (const perS of [0.5, 1, 2]) {
+                const clean = share([1, 2, 3, 4, 5, 6].map((seed) => wiggle(id, seed, degrees, perS)))
+                assert.equal(clean, 0, `${id}, ${degrees} degrees, ${perS} a second`)
+            }
+        }
+    }
 })
 
 test('without the strafe assist, on skis and on the platform, a drag turns just what it says', () => {
@@ -56,7 +59,8 @@ test('without the strafe assist, on skis and on the platform, a drag turns just 
         const settings = clonePreset(preset)
         const run = createRun(makeCourse(preset === 'ski' ? 'open-hills' : 'first-light', settings), settings)
         run.phase = phase
-        return helpTurn(run, 0.2, 0.01)
+        run.mover.rampPiece = run.course.brushes[1] ?? null
+        return helpTurn(run, 0, 0.01)
     }
     assert.equal(at('source', 'running'), 0.01)
     assert.equal(at('ski', 'running'), 0.01)
@@ -64,17 +68,18 @@ test('without the strafe assist, on skis and on the platform, a drag turns just 
     assert.ok(at('easy', 'running') < 0.01)
 })
 
-test('a thumb between two buttons keeps the strafe it had, and a moment later it does not', () => {
+test('in a gap the one-thumb game steers toward the next ramp, and then holds that ramp', () => {
     const settings = clonePreset('easy')
     const run = createRun(makeCourse('first-light', settings), settings)
     run.phase = 'running'
     run.placed = null
+    run.lineIndex = run.course.line.findIndex((point, i) => i > 3 && point.side === 0)
     const hands = createHands()
-    const lifted = { keys: 0, touching: false }
-    assert.equal(hands.keysFor(run, { keys: LEFT, touching: true }, false, 0), LEFT)
-    assert.equal(hands.keysFor(run, lifted, false, 0), LEFT)
-    for (let i = 0; i < settings.difficulty.tickHz * 0.4; i += 1) {
-        hands.keysFor(run, lifted, false, 0)
+    const pick = (astray: number): number => {
+        run.astray = astray
+        return hands.keysFor(run, { keys: 0, touching: true }, true, 0)
     }
-    assert.equal(hands.keysFor(run, lifted, false, 0), 0)
+    assert.equal(pick(0), RIGHT, 'the next ramp is a left face')
+    assert.equal(pick(40), LEFT, 'left the last one low, to the right of the line')
+    assert.equal(pick(-40), RIGHT)
 })
