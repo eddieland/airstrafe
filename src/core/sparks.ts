@@ -29,6 +29,9 @@ export type DareKind = 'high' | 'gap'
 const BODY_HALF = 36
 /** How near the body has to pass. The hull is 16 wide, so this forgives a lot. */
 export const REACH = 90
+/** A dare asks for more, or the safe line would sweep it up in passing. */
+export const DARE_REACH = 60
+export const reachOf = (spark: Spark): number => (spark.dare === null ? REACH : DARE_REACH)
 /** Time between two sparks at the speed the course was laid out for. */
 const EVERY_S = 0.4
 const LEAST_APART = 260
@@ -186,7 +189,6 @@ const DARES: Record<string, readonly Dare[]> = {
         { ramp: 'lean', kind: 'gap', along: 0.5, across: 0.14 },
         { ramp: 'hook', kind: 'gap', along: 0.5, across: 0.14 },
         { ramp: 'climb', kind: 'high', along: 0.55, across: 0.1 },
-        { ramp: 'pour', kind: 'high', along: 0.4, across: 0.1 },
         { ramp: 'answer', kind: 'gap', along: 0.5, across: 0.14 },
         { ramp: 'last', kind: 'high', along: 0.5, across: 0.1 },
     ],
@@ -277,7 +279,7 @@ export const collect = (sparks: readonly Spark[], haul: Haul, run: Run): void =>
             if (spark === undefined || spark.s > here + 600) {
                 break
             }
-            if (haul.taken[i] !== true && nearest(haul.from, position, spark.at) <= REACH * REACH) {
+            if (haul.taken[i] !== true && nearest(haul.from, position, spark.at) <= reachOf(spark) ** 2) {
                 haul.taken[i] = true
                 haul.took = i
                 haul.count += 1
@@ -288,7 +290,7 @@ export const collect = (sparks: readonly Spark[], haul: Haul, run: Run): void =>
         for (let spark = sparks[haul.next]; spark !== undefined; spark = sparks[haul.next]) {
             const steps = stepsFromRadians(spark.heading)
             const past = -(position.x - spark.at.x) * sinSteps(steps) - (position.z - spark.at.z) * cosSteps(steps)
-            if (past <= REACH || spark.s > here + 600) {
+            if (past <= reachOf(spark) || spark.s > here + 600) {
                 break
             }
             if (haul.taken[haul.next] !== true) {
