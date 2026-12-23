@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173> on a computer with a mouse. Start with First Light on Easy.
+Open <http://localhost:5173>. Start with First Light on Easy. A mouse, a controller or a phone's screen will do.
 
 | Key                    | Does                                                    |
 | ---------------------- | ------------------------------------------------------- |
@@ -32,8 +32,29 @@ npm run check
 npm run measure -- --runs 200
 npm run measure -- --course none --sliders
 npm run measure -- --course none --faults
+npm run measure -- --touch --course first-light --preset easy
 npm run shots
+npm run phone -- --shots /tmp/phone
 ```
+
+## On a phone
+
+![First Light on a phone held sideways, a thumb on LEFT](shots/phone.jpg)
+
+| Button                | Does                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| Drag, anywhere else   | Turn the view                                                          |
+| LEFT, RIGHT           | Surf: hold the side the ramp is on. The first press walks off the edge |
+| JUMP                  | Hop                                                                    |
+| SKI, JET              | On Open Hills. Slide the thumb from one to the other                   |
+| RESTART, MENU         | In the top corners                                                     |
+
+- **One thumb**, in the menu: you only turn the view, and the game holds the side the ramp is on.
+- **A controller** takes the buttons away until it disconnects. Left stick surfs, right stick looks, bottom button or
+  bumpers hop, left trigger skis, right trigger jets, top button restarts, Start opens the menu.
+- Drag speed, button size and opacity are under Settings. When the page hides, the run waits, and Resume holds it until
+  a thumb is down.
+- When frames come slowly the picture loses pixels, down to about a quarter of them, and gets them back later.
 
 ## What is in it
 
@@ -42,6 +63,8 @@ npm run shots
   First Light).
 - Three surf presets as plain data (`settings.ts`): **1.6** with its faults, **Source** with its own, and **Easy** with
   none. Each of the eight faults is a switch and each difficulty is a slider, in the menu.
+- `src/input`: thumbs and controllers, turned into the view angle and keys the core takes, and a bot that plays with
+  thumbs on the real button layout. No DOM.
 - `src/app`: the picture, the sound, the menu, the timer, the ghost.
 - **First Light**: four ramps, one idea each, about 20 seconds when it goes well.
 - **Long Water**: eleven ramps with curves, side changes, a climb and long gaps, about 40 seconds when it goes well.
@@ -100,15 +123,24 @@ bottom. Surfing is never holding still, and the hint did not say so. So:
 On skis the expert is no better than the regular. The course has one hard moment, the sixth gate, and it is hard for
 both. That is a flaw of the course.
 
-## What a phone would need
+### Thumbs
 
-- **Steering is the whole problem.** One thumb has to do what a mouse does. My guess at the best scheme: drag anywhere
-  to turn, pick the strafe key automatically from the side the ramp is on, and keep the assist on. That leaves one thumb
-  and no buttons. The core already takes a view angle and keys, so it does not change.
-- Skis suit a phone better: drag to steer, one button to ski, one to jet.
-- Fog, fill and the field of view need checking on a real device. The scene is a few merged meshes, but nothing here has
-  run on a phone or on a real GPU.
-- Sound and full screen need a tap to start, and iPhone Safari has no pointer lock.
+The same player with a phone instead of a mouse. It puts thumbs down, slides and lifts them. It turns slower, runs out
+of glass, lands beside buttons, presses later, and lets small errors be. Clean runs of First Light on Easy, 200 each:
+
+| Hand       | Beginner | Regular | Expert |
+| ---------- | -------- | ------- | ------ |
+| Mouse      | 76%      | 100%    | 100%   |
+| Two thumbs | 84%      | 99%     | 100%   |
+| One thumb  | 97%      | 100%    | 100%   |
+
+- **The first try gave 35% and 51%,** and a stronger strafe assist did not help: a thumb wobbles, and in the air the
+  path follows the view. What helped two thumbs was a steadier view. Near the line ahead a drag turns less, the same to
+  both sides. It follows the strafe assist slider, so 1.6 and Source have none.
+- **What helped one thumb was the key held across a gap:** the side the next ramp is on, not the side it will want.
+- **Two better numbers were thrown away.** Turning the view toward the line, or only turning it more easily that way,
+  let a thumb that aimed at nothing finish. A test now wiggles a thumb and demands that it never gets a clean run.
+- **On Open Hills thumbs are still far behind** for a beginner: 28% with two and 36% with one, against 64%.
 
 ## Three directions
 
@@ -135,7 +167,10 @@ I would take the first. Its next piece is a helper that shows where you will lan
 
 ## Not checked by anyone yet
 
-- How it **feels** with a real mouse. Everything was tuned with the bot and by reasoning.
+- How it **feels** with a real mouse or a real thumb. Everything was tuned with bots and by reasoning.
+- **A real phone.** The touch controls were played in Chrome with emulated phones and real multi-touch events. Safari's
+  own habits, the notch, the heat and the frame rate are untested.
+- **A real controller.** Only a made-up one.
 - Speed on a real GPU. The pictures come from a software renderer.
 - The sound. It has never been heard.
 - A person finishing a run. A script did, through keyboard and mouse events in the browser: 20.06 seconds, no falls,

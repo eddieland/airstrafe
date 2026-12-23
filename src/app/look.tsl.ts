@@ -36,17 +36,24 @@ const STONE = rgb(0x08_12_1c)
 const WARM = rgb(0xff_a6_4d)
 const COLD = rgb(0x5f_d4_e6)
 
-/** A line of a set width in units, that never gets thinner than a pixel and dims instead. */
+/** Pixels to the thinnest line. On a phone one pixel is too fine to see. */
+const thinnest = uniform(1)
+/** A line of a set width in units, that never gets thinner than that and dims instead. */
 const line = (at: Node<'float'>, width: number): Node<'float'> => {
-    const pixel = fwidth(at).add(1e-4)
+    const pixel = fwidth(at).mul(thinnest).add(1e-4)
     const wide = max(pixel, width)
     return smoothstep(wide.add(pixel), wide, at.abs()).mul(float(width).div(wide).clamp(0.12, 1))
 }
 const every = (at: Node<'float'>, spacing: number): Node<'float'> =>
     at.div(spacing).add(0.5).fract().sub(0.5).mul(spacing)
 
+const FOG = 0.000_13
+/** The next ramp is only a few millimeters on a phone, so less of the air lies over it. */
+const SMALL_FOG = 0.000_095
+const SMALL_LINE_PX = 0.8
+
 export const createLook = (): Look => {
-    const fogDensity = uniform(0.000_13)
+    const fogDensity = uniform(FOG)
     const sun = vec3(SUN.x, SUN.y, SUN.z)
 
     /** The color of the air in a direction. */
@@ -143,7 +150,12 @@ export const createLook = (): Look => {
         ground.colorNode = vec4(fogged(light(STONE).add(tint.mul(contour.add(grid).add(falls.mul(0.1)).add(0.03)))), 1)
     }
 
-    return { sky, ramp, stone, gate, ghost, trail, wind, ground }
+    const fitTo = (small: boolean, pixelRatio: number): void => {
+        thinnest.value = small ? Math.max(1, pixelRatio * SMALL_LINE_PX) : 1
+        fogDensity.value = small ? SMALL_FOG : FOG
+    }
+
+    return { sky, ramp, stone, gate, ghost, trail, wind, ground, fitTo }
 }
 
 export interface Look {
@@ -155,4 +167,6 @@ export interface Look {
     trail: LineBasicNodeMaterial
     wind: LineBasicNodeMaterial
     ground: MeshBasicNodeMaterial
+    /** Fog and line weight for a screen of this size, at this many pixels to a CSS pixel. */
+    fitTo: (small: boolean, pixelRatio: number) => void
 }

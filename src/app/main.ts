@@ -620,7 +620,6 @@ document.addEventListener('contextmenu', (event) => event.preventDefault())
 globalThis.addEventListener('blur', () => {
     keys = 0
 })
-globalThis.addEventListener('resize', () => view.resize())
 
 // For pictures: ?bot=expert&at=12 plays the bot to 12 seconds and holds still.
 const at = params.get('at')
@@ -629,6 +628,9 @@ if (at === null) {
     element('hud').hidden = true
     let last = performance.now()
     const loop = (now: number): void => {
+        if (playing) {
+            view.keepPace(now - last)
+        }
         frame(now - last)
         last = now
         document.documentElement.dataset['ready'] = '1'

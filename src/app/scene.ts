@@ -23,7 +23,11 @@ import type { Course, Terrain } from '../core/course.ts'
 import { clamp, createRandom } from '../core/math.ts'
 import type { Vec3 } from '../core/math.ts'
 import { createLook } from './look.tsl.ts'
+import { isSmall, verticalFov } from './lens.ts'
+import { createPace } from './pace.ts'
 
+/** Phones have up to 3.5 pixels to a CSS pixel, and nobody sees the last ones at speed. */
+const SMALL_PIXEL_RATIO = 2
 const WIND_LINES = 220
 const WIND_BOX = 1500
 const TRAIL_POINTS = 90
@@ -44,8 +48,9 @@ export interface View {
     renderer: WebGPURenderer
     showCourse: (course: Course) => void
     draw: (frame: Frame) => void
-    resize: () => void
     clearGhost: () => void
+    /** Told how long each frame of play took, it draws fewer pixels while they come too slowly. */
+    keepPace: (elapsedMs: number) => void
 }
 
 /** Collects triangles with a flat normal and the coordinates the ramp material draws its lines from. */
@@ -352,28 +357,42 @@ export const createView = async (canvas: HTMLCanvasElement, forceWebGL: boolean)
         trailPositions.needsUpdate = true
     }
 
+    const pace = createPace()
+    /** What share of its full resolution the picture has right now. */
+    let sharpness = 1
+    let small = false
     const resize = (): void => {
-        const width = globalThis.innerWidth
-        const height = globalThis.innerHeight
-        renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio, 2))
+        // The canvas and not the window: a phone that turns can report the old window for a moment.
+        const width = canvas.clientWidth || globalThis.innerWidth
+        const height = canvas.clientHeight || globalThis.innerHeight
+        small = isSmall(width, height)
+        const ratio = Math.min(globalThis.devicePixelRatio, small ? SMALL_PIXEL_RATIO : 2) * sharpness
+        renderer.setPixelRatio(ratio)
         renderer.setSize(width, height, false)
+        look.fitTo(small, ratio)
         camera.aspect = width / height
         camera.updateProjectionMatrix()
     }
     resize()
+    new ResizeObserver(resize).observe(canvas)
 
     return {
         renderer,
         showCourse,
-        resize,
         clearGhost: () => {
             trailStarted = false
+        },
+        keepPace(elapsedMs) {
+            const share = pace.frame(elapsedMs)
+            if (share !== null && share !== sharpness) {
+                sharpness = share
+                resize()
+            }
         },
         draw(frame) {
             camera.position.set(frame.eye.x, frame.eye.y, frame.eye.z)
             camera.rotation.set(frame.pitch, frame.yaw, frame.roll)
-            // Widescreen keeps the height of the 4:3 picture and shows more at the sides.
-            camera.fov = (2 * Math.atan(Math.tan((frame.fovDeg * Math.PI) / 360) * 0.75) * 180) / Math.PI
+            camera.fov = verticalFov(frame.fovDeg, camera.aspect, small)
             camera.updateProjectionMatrix()
             sky.position.copy(camera.position)
             drawWind(frame.eye, frame.velocity)
