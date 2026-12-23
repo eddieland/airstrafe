@@ -11,3 +11,5 @@
   were pull requests are named there by their short hash. No hash is ever shown. Vercel clones only the last commits, so
   the build fetches the rest, which works because this repository is public. A build with no git has no log and no way
   to one.
+- **While the board is open nothing may start a run.** Keys and presses stop at the dialog by themselves. Input that is
+  read from a device, such as a controller, has to ask first: `document.querySelector('dialog[open]') === null`.
