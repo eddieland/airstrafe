@@ -186,9 +186,11 @@ export const createHud = (root: HTMLElement): Hud => {
             const hinted = watching === null || watching === THE_BOT
             const ready = countIn > 0 ? readyKey(run) : 0
             const theirs = run.timeMs < ABOUT_SHOWN_MS ? state.about : ''
-            hint.textContent = countIn > 0 ? readyHint(hand, ready) : hinted ? hintFor(run, state) : theirs
+            hint.textContent =
+                countIn > 0 ? readyHint(hand, ready) : theirs !== '' || !hinted ? theirs : hintFor(run, state)
             count.textContent = countIn > 0 ? String(countIn) : ''
-            split.hidden = performance.now() > splitUntil
+            // Whoever only watches has the time of the finish on the screen already.
+            split.hidden = performance.now() > splitUntil || (isBot && run.phase === 'finished')
             pad.hidden = isBot || hand !== 'keys'
             for (const { lamp, bit } of lamps) {
                 lamp.className = (keys & bit) === 0 ? '' : 'on'
@@ -224,6 +226,9 @@ export const createHud = (root: HTMLElement): Hud => {
             adviceUntil = performance.now() + FALL_SHOWN_MS
         },
         clear() {
+            // At once and not with the next frame: a pause can come before it.
+            clock.textContent = clockText(0)
+            speed.textContent = '0'
             banner.textContent = ''
             splitUntil = 0
         },

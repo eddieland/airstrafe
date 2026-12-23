@@ -8,6 +8,7 @@ import type { Person, PersonId } from '../ladder/people.ts'
 import { planAfter, presetOf, unpackSteps } from '../ladder/plans.ts'
 import type { PlanFile } from '../ladder/plans.ts'
 import { runsThatCount } from '../ladder/practice.ts'
+import type { Against } from './choices.ts'
 import type { GhostAsked, PracticeAsked, Told } from './ladder-worker.ts'
 import { boardKey, loadBest, loadBoard, loadWorld, saveBoard, saveWorld } from './store.ts'
 
@@ -35,8 +36,8 @@ export interface Rivals {
     rows: (course: CourseId, settings: Settings) => Row[]
     /** The one just ahead of the player, whose time is their best, or this one if it is better or the first. */
     next: (course: CourseId, settings: Settings, justNowMs?: number) => Row | null
-    /** Settles once Alien's run for this course is there, or will not come. */
-    ready: (course: CourseId, settings: Settings) => Promise<void>
+    /** Settles once there is a run of theirs here to look at, or it would take too long, or none will come. */
+    ready: (id: Against, course: CourseId, settings: Settings) => Promise<void>
     /** Everybody catches up on practice for this course. Call it when the menu shows, and after a run. */
     practice: (course: CourseId, settings: Settings) => void
     /** The player plays now, so nobody else does: a phone has better things to do. */
@@ -50,17 +51,27 @@ export interface Rivals {
 const DAY_MS = 86_400_000
 const PLAN_FILES = import.meta.glob<PlanFile>('../ladder/plans/*.json', { import: 'default' })
 
-export const createRivals = (changed: () => void): Rivals => {
+/** On a course where nobody has practiced, the first tries take a moment. */
+const PATIENCE_MS = 4000
+
+export const createRivals = (tell: () => void): Rivals => {
+    const waiting = new Set<() => void>()
+    const changed = (): void => {
+        tell()
+        for (const look of waiting) {
+            look()
+        }
+    }
     const world = loadWorld()
     const boards = new Map<string, Map<PersonId, Attempt[]>>()
     /** Who waits for a run from the worker. Null tells them that it will not come. */
     const ghosts = new Map<string, ((run: number[] | null) => void)[]>()
     let dead = false
     const answer = (name: string, run: number[] | null): void => {
-        const waiting = ghosts.get(name) ?? []
+        const listeners = ghosts.get(name) ?? []
         ghosts.delete(name)
-        for (const tell of waiting) {
-            tell(run)
+        for (const listen of listeners) {
+            listen(run)
         }
     }
     const plans = new Map<string, PlanFile>()
@@ -186,6 +197,21 @@ export const createRivals = (changed: () => void): Rivals => {
 
     const ask = (message: PracticeAsked | GhostAsked): void => worker.postMessage(message)
 
+    const practice = (course: CourseId, settings: Settings): void => {
+        const board = boardKey(course, settings)
+        const preset = presetOf(settings)
+        if (preset !== null) {
+            keptBoards.add(board)
+            void fetchPlan(course, settings)
+        }
+        const people = PEOPLE.filter(({ id }) => id !== 'alien').map((person) => ({
+            id: person.id,
+            runs: runsOf(person, course),
+            tries: triesOf(person, course, settings),
+        }))
+        ask({ kind: 'practice', board, courseId: course, settings, seed: world.seed, people })
+    }
+
     return {
         rows,
         next: (course, settings, justNowMs) => {
@@ -196,21 +222,30 @@ export const createRivals = (changed: () => void): Rivals => {
                 best === Infinity ? null : best,
             )
         },
-        ready: fetchPlan,
-        practice(course, settings) {
-            const board = boardKey(course, settings)
-            const preset = presetOf(settings)
-            if (preset !== null) {
-                keptBoards.add(board)
-                void fetchPlan(course, settings)
+        ready: async (id, course, settings) => {
+            await fetchPlan(course, settings)
+            if (id === 'alien' || !PEOPLE.some((one) => one.id === id)) {
+                return
             }
-            const people = PEOPLE.filter(({ id }) => id !== 'alien').map((person) => ({
-                id: person.id,
-                runs: runsOf(person, course),
-                tries: triesOf(person, course, settings),
-            }))
-            ask({ kind: 'practice', board, courseId: course, settings, seed: world.seed, people })
+            practice(course, settings)
+            await new Promise<void>((done) => {
+                const look = (): void => {
+                    const row = rows(course, settings).find((one) => one.id === id)
+                    if (row === undefined || row.timeMs !== null || !row.busy) {
+                        stop()
+                    }
+                }
+                const stop = (): void => {
+                    waiting.delete(look)
+                    clearTimeout(timer)
+                    done()
+                }
+                const timer = setTimeout(stop, PATIENCE_MS)
+                waiting.add(look)
+                look()
+            })
         },
+        practice,
         rest() {
             ask({ kind: 'practice', board: '', courseId: 'first-light', settings: PRESETS.easy, seed: 0, people: [] })
         },

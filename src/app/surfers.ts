@@ -18,7 +18,7 @@ export interface Surfer {
 export const BOT: Surfer = {
     who: 'bot',
     name: 'The bot',
-    about: 'Shows how it is done.',
+    about: 'This is how it is done. The words are what you would do.',
     curve: [],
     timeMs: null,
     time: 'shows the way',

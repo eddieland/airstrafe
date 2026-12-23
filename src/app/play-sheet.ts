@@ -25,6 +25,8 @@ export type Door = 'play' | 'watch'
 
 export interface PlaySheet {
     open: (door: Door) => void
+    /** Another number each time it opens, and null while it is closed. */
+    opening: () => number | null
     /** Somebody on the board got faster. */
     refresh: () => void
 }
@@ -77,6 +79,7 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
     sheet.body.append(modes, board)
 
     let door: Door = 'play'
+    let openings = 0
     let drawn = ''
     /** Who is where in the list. It stays while the sheet is open: a row that moves would take somebody else's press. */
     let order: Against[] = []
@@ -205,7 +208,13 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
                 list.append(drawSurfer(one, tags.filter(Boolean), who === against))
             }
         }
-        board.replaceChildren(...(door === 'play' ? [make('h3', 'Against')] : []), list)
+        const now = surfers.find(({ who }) => who === against)
+        const heading = make('h3', 'Against')
+        if (now !== undefined) {
+            // Their row can be further down than a phone shows.
+            heading.append(make('span', `now ${now.who === 'best' ? 'your best' : now.name.replace(/^(The|Nobody)/u, (word) => word.toLowerCase())}`))
+        }
+        board.replaceChildren(...(door === 'play' ? [heading] : []), list)
         board.dataset['busy'] = String(rows.some(({ busy }) => busy))
         if (held !== '') {
             board.querySelector<HTMLElement>(`[aria-label="${held}"]`)?.focus({ preventScroll: true })
@@ -220,6 +229,7 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
     return {
         open(through) {
             door = through
+            openings += 1
             drawn = ''
             order = []
             pressed = false
@@ -232,6 +242,7 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
             // The fastest is the first thing under a thumb, a key or a stick.
             board.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
         },
+        opening: () => (sheet.root.open ? openings : null),
         refresh,
     }
 }

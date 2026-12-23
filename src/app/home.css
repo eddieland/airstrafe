@@ -445,6 +445,11 @@ html[data-hand='gamepad'] :is(#home, #corners, .sheet, #pause) :focus {
     opacity: 0.75;
 }
 
+.board h3 span {
+    margin-left: 8px;
+    font-weight: 400;
+}
+
 .sheet h4 {
     margin: 18px 0 8px;
     font-size: 15px;

@@ -293,6 +293,33 @@ const CASES: [string, () => Promise<void>][] = [
         },
     ],
     [
+        'everybody can be watched with lights to collect chosen too, and comes along to another course',
+        async () => {
+            const page = await open(PHONE)
+            await page.evaluate(() => {
+                localStorage.setItem('airstrafe/met/1', '1')
+                localStorage.setItem('airstrafe/choices/1', '{"mode":"dare"}')
+            })
+            await page.reload()
+            await page.waitForSelector('html[data-ready="1"]')
+            await page.tap('.watch-door')
+            await page.locator('[aria-label="Watch Alien"]:enabled').waitFor()
+            await page.locator('[aria-label="Watch Sable"]:enabled').tap()
+            await page.waitForSelector('[data-note="watching Sable"]')
+            await page.tap('[aria-label="The next course"]')
+            // Another window comes in between: the bar says who it is all the same, and nothing moves.
+            await page.evaluate(() => globalThis.dispatchEvent(new Event('blur')))
+            await page.waitForFunction(() => /^\d/u.test(document.querySelector('.step span')?.textContent ?? ''))
+            assert.deepEqual(await watched(page), ['Sable', 'Long Water'])
+            await page.tap('.pause-resume')
+            await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 0.3)
+            await page.tap('.watch-leave')
+            assert.equal(await title(page), 'First Light')
+            assert.match(await line(page), /^Dare/u)
+            await page.context().close()
+        },
+    ],
+    [
         'a new player is offered a run to watch, once, and can go on to play it',
         async () => {
             const page = await open(PHONE)
@@ -309,6 +336,23 @@ const CASES: [string, () => Promise<void>][] = [
             await page.waitForSelector('html[data-ready="1"]')
             assert.equal(await title(page), 'Long Water', 'played is chosen')
             assert.doesNotMatch(await line(page), /First time/u)
+            await page.context().close()
+        },
+    ],
+    [
+        'the clock starts at zero, whatever the view behind the menu had come to',
+        async () => {
+            const page = await open(PHONE)
+            // In one go: a slow machine takes a while to the next frame, and a pause can come before it.
+            const said = await page.evaluate(async () => {
+                const clock = document.querySelector('.clock')
+                while (Number(clock?.textContent) < 1) {
+                    await new Promise((done) => requestAnimationFrame(done))
+                }
+                document.querySelector<HTMLElement>('#home .play')?.click()
+                return [clock?.textContent, document.querySelector('.speed')?.textContent]
+            })
+            assert.deepEqual(said, ['0.00', '0'])
             await page.context().close()
         },
     ],

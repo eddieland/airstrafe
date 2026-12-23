@@ -36,8 +36,8 @@ html[data-hand='gamepad'] #watch :focus {
     display: grid;
     gap: 6px;
     justify-items: center;
-    padding: 14px var(--edge-right) calc(var(--edge-bottom) + 4px) var(--edge-left);
-    background: linear-gradient(transparent, rgb(6 16 26 / 78%) 22%, rgb(6 16 26 / 88%));
+    /* Room at the top for the speed. */
+    padding: 44px var(--edge-right) calc(var(--edge-bottom) + 4px) var(--edge-left);
 }
 
 .step {
@@ -110,6 +110,12 @@ html[data-hand='gamepad'] #watch :focus {
 
 /* The speed sits right on the bar, for every hand. */
 body:has(#watch:not([hidden])) #hud {
+    /* Behind the bar too: the numbers here lie under it, and the speed is in front of the shade. */
+    background:
+        linear-gradient(transparent, rgb(6 16 26 / 66%) 20px, rgb(6 16 26 / 84%) 60px, rgb(6 16 26 / 88%)) bottom /
+            100% var(--watch-height, 0px) no-repeat,
+        var(--shade-top);
+
     .clock {
         top: calc(max(8px, env(safe-area-inset-top)) + 4px);
         font-size: 26px;
@@ -122,7 +128,7 @@ body:has(#watch:not([hidden])) #hud {
     }
 
     .speed {
-        bottom: calc(var(--watch-height, 0px) + 4px);
+        bottom: calc(var(--watch-height, 0px) - 40px);
         font-size: 26px;
         line-height: 1;
     }
@@ -132,9 +138,27 @@ body:has(#watch:not([hidden])) #hud {
         bottom: auto;
         font-size: clamp(16px, 3vh, 22px);
         line-height: 1.25;
-        text-shadow:
-            0 0 3px rgb(0 0 0 / 80%),
-            0 1px 10px rgb(0 0 0 / 90%);
+    }
+
+    /* Who this is, for the first moments. The sun can be right behind it. */
+    .hint:not(:empty) {
+        width: max-content;
+        max-width: min(88vw, 480px);
+        padding: 6px 14px;
+        border-radius: 12px;
+        background: rgb(6 16 26 / 60%);
+    }
+
+    /* No pause button beside the clock here: there is room, also held upright. */
+    .sparks {
+        top: calc(max(8px, env(safe-area-inset-top)) + 7px);
+        left: calc(50% + 70px);
+        translate: none;
+    }
+
+    .sparks::after {
+        display: block;
+        margin-left: 0;
     }
 
     .progress {
@@ -147,6 +171,10 @@ body:has(#watch:not([hidden])) #hud {
 }
 
 @media (height < 300px) {
+    .watch-bar {
+        padding-top: 14px;
+    }
+
     body:has(#watch:not([hidden])) #hud .speed {
         display: none;
     }

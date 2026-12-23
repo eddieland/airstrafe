@@ -378,7 +378,11 @@ const readHands = (elapsedMs: number): void => {
     const connected = controller()
     controllerKeys = 0
     if (connected !== null) {
-        const { keys: pushed, look, actions, used } = readController(connected, session.settings.ski !== null, !playing)
+        const { keys: pushed, look, actions, used } = readController(
+            connected,
+            session.settings.ski !== null,
+            !playing || viewing !== null,
+        )
         controllerUsed ||= used
         controllerKeys = pushed
         // The slider sits at 2.2 for a mouse, so that is this stick's normal speed too.
@@ -620,6 +624,7 @@ const showStage = (stage: Stage): void => {
 
 const goHome = (): void => {
     asked += 1
+    home.wait(null)
     if (viewing !== null) {
         Object.assign(choices, viewing.before)
         viewing = null
@@ -691,14 +696,23 @@ const play = async (): Promise<void> => {
     if (home.waits()) {
         return
     }
+    asked += 1
+    const mine = asked
     const { against } = choices
     const board = boardNow()
+    /** After a wait: nothing else was asked for in the meantime, and nothing is in the way. */
+    const goesOn = (): boolean => {
+        if (mine !== asked) {
+            return false
+        }
+        home.wait(null)
+        return stillWanted(board) && choices.against === against && document.querySelector('dialog[open]') === null
+    }
     if (modeOf(choices) === null && against === 'alien' && rowOf(against)?.timeMs === null) {
         // Chosen the last time, and Play was pressed before Alien's runs were here.
         home.wait('Alien gets ready')
-        await rivals.ready(choices.course, settingsOf(choices))
-        home.wait(null)
-        if (!stillWanted(board) || document.querySelector('dialog[open]') !== null) {
+        await rivals.ready(against, choices.course, settingsOf(choices))
+        if (!goesOn()) {
             return
         }
     }
@@ -707,8 +721,7 @@ const play = async (): Promise<void> => {
         if (chased?.id !== row.id || chased.board !== board || chased.timeMs !== row.timeMs) {
             home.wait(`${row.name} gets ready`)
             const run = await rivals.runOf(row.id, choices.course, structuredClone(settingsOf(choices)))
-            home.wait(null)
-            if (!stillWanted(board) || choices.against !== against || document.querySelector('dialog[open]') !== null) {
+            if (!goesOn()) {
                 return
             }
             chased = run === null ? null : { id: row.id, board, timeMs: row.timeMs, run }
@@ -799,10 +812,10 @@ const watch = async (who: Against): Promise<void> => {
     let run: Pick<RivalRun, 'inputs'> | null = own
     if (who !== 'bot' && who !== 'best' && who !== 'nobody') {
         const board = boardNow()
-        const isWanted = viewing === null ? () => document.querySelector('.plays[open]') !== null : () => playing
+        const opening = playSheet.opening()
         run = await rivals.runOf(who, choices.course, settings)
         // Who closed the sheet in the meantime, or went on, does not want to watch any more.
-        if (mine !== asked || board !== boardNow() || document.hidden || !isWanted()) {
+        if (mine !== asked || (viewing === null && (board !== boardNow() || playSheet.opening() !== opening))) {
             return
         }
     }
@@ -814,17 +827,23 @@ const watch = async (who: Against): Promise<void> => {
     }
     choices.met = true
     saveMet()
+    home.wait(null)
     const played = run
     session = makeSession(played === null ? makeGuide : () => playerOf(played), false)
     watched = one === BOT ? null : labelOf(one)
-    watchedAbout = one === BOT ? '' : one.about
+    watchedAbout = one.about
     restart()
     sayWatched()
     for (const sheet of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) {
         sheet.close()
     }
     rivals.practice(choices.course, settings)
-    begin()
+    if (pauseScreen.shown()) {
+        // Paused while the run was on its way: it stands at its start until the player goes on.
+        showStage('pause')
+    } else {
+        begin()
+    }
 }
 const watchSurfer = (by: 1 | -1): void => {
     if (viewing !== null) {
@@ -844,8 +863,8 @@ const watchPlace = async (by: 1 | -1): Promise<void> => {
     const at = PLACES.findIndex(({ id }) => id === choices.course)
     choices.course = PLACES[(at + by + PLACES.length) % PLACES.length]?.id ?? choices.course
     sayWatched('gets ready')
-    await rivals.ready(choices.course, settingsOf(choices))
-    if (mine === asked && playing && viewing !== null) {
+    await rivals.ready(viewing.who, choices.course, structuredClone(settingsOf(choices)))
+    if (mine === asked && viewing !== null) {
         await watch(sameOrFastest(surfersNow(), viewing.who).who)
     }
 }
@@ -934,7 +953,8 @@ const showOff = (elapsedMs: number): void => {
 let choseTimer: ReturnType<typeof setTimeout> | undefined
 const CHOSE_MS = 400
 const practice = (): void => {
-    if (!playing && modeOf(choices) === null && params.get('at') === null) {
+    // With lights to collect, too: the board is behind Watch all the same.
+    if (!playing && params.get('at') === null) {
         rivals.practice(choices.course, structuredClone(settingsOf(choices)))
     }
 }
