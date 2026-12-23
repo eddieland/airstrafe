@@ -1,0 +1,99 @@
+/* Beside the clock, where the eye does not have to go: the sound and the light say it first. */
+.sparks {
+    top: 26px;
+    left: calc(50% + 96px);
+    font-size: 22px;
+    font-weight: 700;
+    color: color-mix(in srgb, #fff6e0 calc(var(--heat, 0) * 100%), var(--warm));
+    white-space: nowrap;
+    transform-origin: left center;
+}
+
+#hud[data-sparks='dare'] .sparks {
+    color: #ff8fa8;
+}
+
+.sparks::after {
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+    opacity: 0.75;
+    content: attr(data-note);
+}
+
+.sparks.hit {
+    animation: spark-hit 160ms ease-out;
+}
+
+@keyframes spark-hit {
+    from {
+        transform: scale(1.28);
+    }
+}
+
+/* The coach calls a dare too high, and it is. Whoever goes for one knows how to surf. */
+#hud[data-sparks='dare'] .hint {
+    visibility: hidden;
+}
+
+.spark-flash {
+    inset: 0;
+    background: radial-gradient(ellipse 75% 60% at 50% 100%, rgb(255 190 110 / 30%), transparent 70%);
+    opacity: 0;
+    mix-blend-mode: screen;
+}
+
+.spark-flash[data-kind='dare'] {
+    background: radial-gradient(ellipse 95% 80% at 50% 100%, rgb(255 90 130 / 42%), transparent 72%);
+}
+
+/* The light goes out for a moment, from the edges in. */
+.spark-flash[data-kind='broke'] {
+    background: radial-gradient(ellipse 85% 85% at 50% 45%, transparent 45%, rgb(52 8 10 / 72%));
+    mix-blend-mode: normal;
+}
+
+.sparks.broke {
+    color: #ff7a52;
+}
+
+.modes {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.modes + .mode-note {
+    margin: 6px 0 0;
+    font-size: 13px;
+    opacity: 0.85;
+}
+
+html:not([data-hand='keys']) .sparks {
+    top: calc(max(8px, env(safe-area-inset-top)) + 7px);
+    left: calc(50% + 70px);
+    font-size: 19px;
+    line-height: 1.1;
+}
+
+@media (width < 640px), (height < 480px) {
+    .modes {
+        margin-top: 10px;
+    }
+
+    .modes button {
+        min-height: 44px;
+        padding: 9px 4px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sparks.hit {
+        animation: none;
+    }
+
+    .spark-flash {
+        display: none;
+    }
+}

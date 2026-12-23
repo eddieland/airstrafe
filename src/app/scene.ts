@@ -46,6 +46,8 @@ export interface Frame {
 
 export interface View {
     renderer: WebGPURenderer
+    scene: Scene
+    camera: PerspectiveCamera
     showCourse: (course: Course) => void
     draw: (frame: Frame) => void
     clearGhost: () => void
@@ -382,6 +384,8 @@ export const createView = async (canvas: HTMLCanvasElement, forceWebGL: boolean)
 
     return {
         renderer,
+        scene,
+        camera,
         showCourse,
         clearGhost: () => {
             trailStarted = false
