@@ -17,7 +17,7 @@
     margin: 0;
     font-size: 20px;
     font-weight: 600;
-    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
 }
 
 #pause button {
@@ -60,15 +60,15 @@
     min-height: 48px;
 }
 
-/* The clock says where you were. The rest would only be in the way of the buttons. */
-body:has(#pause:not([hidden])) #hud > :not(.clock) {
+/* What the run was saying would only be in the way of the buttons. */
+body:has(#pause:not([hidden])) #hud {
     visibility: hidden;
 }
 
 .count-in {
     top: 50%;
     left: 50%;
-    font-size: 120px;
+    font-size: min(120px, 32vh);
     font-weight: 700;
     line-height: 1;
     translate: -50% -50%;

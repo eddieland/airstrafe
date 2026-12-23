@@ -23,6 +23,8 @@ interface Case {
     out?: Step
     /** Before the run starts. */
     first?: Step
+    /** What is held stays held through all of it, and has to count afterwards. */
+    holds?: true
 }
 
 const only = process.argv.slice(2).find((word, i, all) => !word.startsWith('--') && all[i - 1] !== '--shots') ?? ''
@@ -111,7 +113,23 @@ const withController: Step = async (page) => {
     await press(BOTTOM)(page)
 }
 
+/** With another finger than the one that is down. The browser makes no click for it. */
+const secondFinger =
+    (selector: string): Step =>
+    async (page) => {
+        const box = await page.locator(selector).boundingBox()
+        assert.ok(box, `no ${selector}`)
+        const cdp = await page.context().newCDPSession(page)
+        const touchPoints = [{ id: 2, x: box.x + box.width / 2, y: box.y + box.height / 2 }]
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints })
+    }
+
 const tapResume: Step = (page) => page.tap(RESUME)
+const letMouseGo: Step = async (page) => {
+    await page.waitForFunction(() => document.pointerLockElement !== null)
+    await page.evaluate(() => document.exitPointerLock())
+}
 const clickResume: Step = (page) => page.click(RESUME)
 const isOver: Step = async (page) => {
     await page.waitForSelector('#pause', { state: 'hidden' })
@@ -170,12 +188,25 @@ const CASES: Case[] = [
         },
     },
     {
+        name: 'a thumb that stays down',
+        on: 'phone',
+        holds: true,
+        stop: secondFinger('[data-button="menu"]'),
+        back: secondFinger(RESUME),
+    },
+    { name: 'a key that stays down', on: 'desktop', holds: true, stop: letMouseGo, back: clickResume },
+    {
+        name: 'a stick that stays pushed',
+        on: 'desktop',
+        first: withController,
+        holds: true,
+        stop: press(START),
+        back: press(BOTTOM),
+    },
+    {
         name: 'the mouse let go (Esc)',
         on: 'desktop',
-        async stop(page) {
-            await page.waitForFunction(() => document.pointerLockElement !== null)
-            await page.evaluate(() => document.exitPointerLock())
-        },
+        stop: letMouseGo,
         back: clickResume,
     },
     { name: 'another window', on: 'desktop', stop: cover, back: (page) => page.keyboard.press('Enter') },
@@ -227,7 +258,7 @@ const where = (page: Page): Promise<string> =>
         ['.clock', '.speed'].map((part) => document.querySelector(part)?.textContent).join(' s, at speed '),
     )
 
-const play = async ({ name, on, first, stop, back, out }: Case): Promise<void> => {
+const play = async ({ name, on, first, stop, back, out, holds }: Case): Promise<void> => {
     const phone = on === 'phone'
     const context = await browser.newContext({
         viewport: phone ? { width: 375, height: 553 } : { width: 640, height: 400 },
@@ -254,14 +285,19 @@ const play = async ({ name, on, first, stop, back, out }: Case): Promise<void> =
         const box = await page.locator('[data-button="left"]').boundingBox()
         assert.ok(box)
         const cdp = await context.newCDPSession(page)
-        const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }]
+        const touchPoints = [{ id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 }]
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
         await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 0.4)
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        if (holds !== true) {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints })
+        }
     } else {
         await page.keyboard.down('KeyW')
         await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 0)
         await page.keyboard.up('KeyW')
+        if (holds === true) {
+            await page.keyboard.down('KeyA')
+        }
     }
     await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 0.5)
 
@@ -314,6 +350,18 @@ const play = async ({ name, on, first, stop, back, out }: Case): Promise<void> =
         // A frame counts for at most 0.12 s.
         const passed = next - Number.parseFloat(stopped)
         assert.ok(passed > 0 && passed < 0.15, `goes on from ${stopped}, and the next time is ${next}`)
+        if (holds === true) {
+            // Nobody who lets go of the ramp gets this far.
+            const enough = Number.parseFloat(stopped) + 2.6
+            const all = await page.waitForFunction(
+                ([from, to]) => {
+                    const { times: seen } = globalThis as unknown as { times: number[] }
+                    return (seen.some((time) => time < from) || (seen.at(-1) ?? 0) > to) && seen
+                },
+                [Number.parseFloat(stopped), enough] as const,
+            )
+            assert.ok(((await all.jsonValue()) || []).every((time) => time >= Number.parseFloat(stopped)), 'it fell')
+        }
     }
     await out?.(page)
     assert.deepEqual(wrong, [])

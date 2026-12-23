@@ -14,7 +14,7 @@ import { createControllerReader, findController, LOOK_DEG_PER_S } from '../input
 import type { ButtonId } from '../input/pad.ts'
 import { createHands, DRAG_DEG_PER_PX, DRAG_PITCH_SHARE, helpTurn } from '../input/steer.ts'
 import type { PersonId } from '../ladder/people.ts'
-import { createHud, THE_BOT } from './hud.ts'
+import { clockText, createHud, THE_BOT } from './hud.ts'
 import { createMenu } from './menu.ts'
 import type { Choices } from './menu.ts'
 import { beatAt, COUNT_IN_MS, createPauseScreen } from './pause.ts'
@@ -235,8 +235,6 @@ const hand = (): Hand => {
     return byTouch ? (choices.touch.oneThumb ? 'thumb' : 'touch') : 'keys'
 }
 let controllerKeys = 0
-/** Down since the press that left the menu. They count again once let go: that press must not hop as well. */
-let stale = 0
 
 /** The keys for one step, from everything the player can hold. */
 const keysHeld = (run: Run): number => {
@@ -348,10 +346,9 @@ const readHands = (elapsedMs: number): void => {
     const connected = controller()
     controllerKeys = 0
     if (connected !== null) {
-        const { keys: pushed, look, actions, used } = readController(connected, session.settings.ski !== null)
+        const { keys: pushed, look, actions, used } = readController(connected, session.settings.ski !== null, !playing)
         controllerUsed ||= used
-        stale = playing ? stale & pushed : pushed
-        controllerKeys = pushed & ~stale
+        controllerKeys = pushed
         // The slider sits at 2.2 for a mouse, so that is this stick's normal speed too.
         const turned = (LOOK_DEG_PER_S * (choices.sensitivity / 2.2) * DEGREE * Math.min(elapsedMs, 120)) / 1000
         turnBy(-look.x * turned, -look.y * turned * DRAG_PITCH_SHARE)
@@ -394,7 +391,8 @@ const showHand = (): void => {
     const skiing = session.settings.ski !== null
     const visible = playing || peeking
     const watching = session.bot !== null && playing
-    const state = JSON.stringify([now, skiing, visible, watching, choices.touch])
+    const over = session.run.phase === 'finished'
+    const state = JSON.stringify([now, skiing, visible, watching, over, choices.touch])
     if (state === shown) {
         return
     }
@@ -405,7 +403,7 @@ const showHand = (): void => {
     const { size, opacity, oneThumb } = choices.touch
     const buttons = visible && (now === 'touch' || now === 'thumb')
     element('pad').hidden = !visible || now === 'keys'
-    touch.show(buttons ? { size, opacity, oneThumb, skiing, watching } : null)
+    touch.show(buttons ? { size, opacity, oneThumb, skiing, watching, over } : null)
     if (!playing) {
         // Drawn again only for another hand: a slider must not be swapped out under a finger.
         if (before !== now && !element('menu').hidden) {
@@ -511,13 +509,20 @@ const keyBit = (code: string): number => {
     return KEYS[code] ?? 0
 }
 
+/** Forget what is held. Not for a pause: a thumb or a key that stays down goes on holding after it. */
+const letGo = (): void => {
+    keys = 0
+    touch.pad.release()
+}
+
 /** One of three is on the screen: the run, the pause screen over it, or the menu. */
 const showStage = (stage: 'run' | 'pause' | 'menu'): void => {
     playing = stage === 'run'
-    keys = 0
-    touch.pad.release()
+    if (stage === 'menu') {
+        letGo()
+    }
     menu.show(stage === 'menu')
-    pauseScreen.show(stage === 'pause')
+    pauseScreen.show(stage === 'pause', clockText(session.run.timeMs))
     element('hud').hidden = stage === 'menu'
 }
 
@@ -582,13 +587,15 @@ const resume = (): void => {
     begin()
 }
 const again = (): void => {
+    letGo()
     restart()
     begin()
 }
 const pauseScreen = createPauseScreen(element('pause'), { resume, restart: again, leave: () => showStage('menu') })
 
 const touch = createTouchLayer(element('pad'), (button) => {
-    if (button === 'restart' || button === 'menu') {
+    // The finger that was on one when the pause came lifts under the pause screen.
+    if (playing && (button === 'restart' || button === 'menu')) {
         act(button)
     }
 })
@@ -628,6 +635,7 @@ const stillWanted = (board: string): boolean =>
     board === boardKey(choices.course, choices.settings) &&
     choices.sparks === null &&
     !playing &&
+    !pauseScreen.shown() &&
     !document.hidden &&
     document.querySelector('dialog[open]') === null
 /** The player pressed to race somebody. Their run is played again first, which takes a moment. */
@@ -718,6 +726,7 @@ for (const type of ['gesturestart', 'gesturechange']) {
 }
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+        letGo()
         interrupt()
         sound.rest()
     }
@@ -729,15 +738,23 @@ matchMedia('(orientation: portrait)').addEventListener('change', () => {
     }
 })
 document.addEventListener('keydown', (event) => {
-    if (!playing || event.repeat) {
+    // A key held through a pause, or through another window, only says so by repeating.
+    const bit = playing || pauseScreen.shown() ? keyBit(event.code) : 0
+    keys |= bit
+    if (pauseScreen.shown() && event.code === 'KeyR' && !event.repeat) {
+        again()
         return
     }
-    const bit = keyBit(event.code)
+    if (!playing) {
+        return
+    }
     if (bit !== 0) {
         event.preventDefault()
         byTouch = false
         controllerUsed = false
-        keys |= bit
+    }
+    if (event.repeat) {
+        return
     }
     if (event.code === 'KeyR') {
         restart()

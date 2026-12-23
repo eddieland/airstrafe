@@ -90,6 +90,12 @@ export const sectionHint = (hand: Hand, course: Course, index: number): string =
 const goHint = (hand: Exclude<Hand, 'keys'>): string =>
     ({ touch: 'Hold LEFT to go.', thumb: 'Tap to go.', gamepad: 'Push the left stick to go.' })[hand]
 
+/** Said during the count before a run goes on: what to have a finger on when it ends. */
+export const readyHint = (hand: Hand, key: number): string => {
+    const hold = holdWord(hand, key)
+    return hold === '' ? 'Drag to look where you want to go.' : `${hold}.`
+}
+
 /** "Hold A", in the words of the hand that has to do it. Empty where the game does it by itself. */
 export const holdWord = (hand: Hand, key: number): string => {
     const isLeft = key === LEFT

@@ -51,3 +51,12 @@ test('a fingerprint reader that says it is a gamepad is not one', () => {
     const real = made()
     assert.equal(findController([null, reader, real]), real)
 })
+
+test('the press that leaves a menu does not hop, and a stick held through it counts at once', () => {
+    const read = createControllerReader()
+    read(made(), false, true)
+    assert.deepEqual(read(made([-1, 0, 0, 0], [0]), false, true).actions, ['confirm'])
+    assert.equal(read(made([-1, 0, 0, 0], [0]), false).keys, LEFT)
+    assert.equal(read(made([-1, 0, 0, 0]), false).keys, LEFT)
+    assert.equal(read(made([-1, 0, 0, 0], [0]), false).keys, LEFT | JUMP)
+})

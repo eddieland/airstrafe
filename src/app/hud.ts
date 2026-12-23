@@ -2,7 +2,7 @@ import type { Course } from '../core/course.ts'
 import { FORWARD, JET, JUMP, LEFT, RIGHT, SKI } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
 import { strafeToward } from '../input/steer.ts'
-import { AGAIN, holdWord, sectionHint, startHint } from './words.ts'
+import { AGAIN, holdWord, readyHint, sectionHint, startHint } from './words.ts'
 import type { Hand } from './words.ts'
 
 export interface HudState {
@@ -179,8 +179,7 @@ export const createHud = (root: HTMLElement): Hud => {
             // Somebody from the board does it their way, which the hints would only argue with.
             const hinted = watching === null || watching === THE_BOT
             const ready = countIn > 0 ? readyKey(run) : 0
-            const hold = holdWord(hand, ready)
-            hint.textContent = countIn > 0 ? hold && `${hold}.` : hinted ? hintFor(run, state) : ''
+            hint.textContent = countIn > 0 ? readyHint(hand, ready) : hinted ? hintFor(run, state) : ''
             count.textContent = countIn > 0 ? String(countIn) : ''
             split.hidden = performance.now() > splitUntil
             pad.hidden = isBot || hand !== 'keys'

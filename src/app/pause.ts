@@ -7,7 +7,8 @@ export interface PauseActions {
 }
 
 export interface PauseScreen {
-    show: (on: boolean) => void
+    /** `at` is the clock, as text. */
+    show: (on: boolean, at?: string) => void
     shown: () => boolean
 }
 
@@ -19,10 +20,22 @@ export const createPauseScreen = (root: HTMLElement, { resume, restart, leave }:
         element.textContent = label
         element.className = className
         element.addEventListener('click', act)
+        // A second finger makes no click, and the thumb that was playing may still be down.
+        element.addEventListener('touchend', (event) => {
+            const lifted = event.changedTouches[0]
+            const { left, right, top, bottom } = element.getBoundingClientRect()
+            if (lifted === undefined || !event.cancelable) {
+                return
+            }
+            event.preventDefault()
+            const { clientX: x, clientY: y } = lifted
+            if (x >= left && x <= right && y >= top && y <= bottom) {
+                act()
+            }
+        })
         return element
     }
     const title = document.createElement('h2')
-    title.textContent = 'Paused'
     const go = button('Resume', 'pause-resume', resume)
     const others = document.createElement('div')
     others.className = 'pause-others'
@@ -35,9 +48,10 @@ export const createPauseScreen = (root: HTMLElement, { resume, restart, leave }:
         }
     })
     return {
-        show(on) {
+        show(on, at = '') {
             root.hidden = !on
             if (on) {
+                title.textContent = `Paused at ${at}`
                 go.focus({ preventScroll: true })
             }
         },
