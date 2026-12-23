@@ -1,12 +1,16 @@
 import type { Course } from '../core/course.ts'
 import { FORWARD, JET, JUMP, LEFT, RIGHT, SKI } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
+import { strafeToward } from '../input/steer.ts'
+import { AGAIN, holdWord, sectionHint, startHint } from './words.ts'
+import type { Hand } from './words.ts'
 
 export interface Hud {
     setCourse: (course: Course) => void
-    update: (run: Run, keys: number, isBot: boolean, ghost: string) => void
+    /** Returns the keys the coach wants held right now, and is not getting. */
+    update: (run: Run, keys: number, isBot: boolean, ghost: string, hand: Hand) => number
     split: (timeMs: number, deltaMs: number | null, against: string) => void
-    finish: (run: Run, isBest: boolean) => void
+    finish: (run: Run, isBest: boolean, hand: Hand) => void
     /** Say what went wrong just before the fall. */
     fell: () => void
     clear: () => void
@@ -26,7 +30,7 @@ const TOO_HIGH_UNITS = 45
 const TOO_LOW_UNITS = 55
 
 /** The mistake being made right now, in words, or nothing. This is what a server map never tells a beginner. */
-const coach = (run: Run, keys: number): string => {
+const coach = (run: Run, keys: number, hand: Hand): string => {
     const { mover, course, settings } = run
     if (run.phase !== 'running' || settings.ski !== null) {
         return ''
@@ -40,18 +44,40 @@ const coach = (run: Run, keys: number): string => {
     }
     const { x, z } = mover.rampNormal
     const face = x * Math.cos(beside.heading) - z * Math.sin(beside.heading) > 0 ? 1 : -1
-    const [name, bit] = face === 1 ? (['A', LEFT] as const) : (['D', RIGHT] as const)
+    const bit = face === 1 ? LEFT : RIGHT
+    const hold = holdWord(hand, bit)
     if (face !== beside.side) {
-        return `Blue is the far side. Hold ${name} here, and aim for orange on the next ramp.`
+        return `Blue is the far side. ${hold === '' ? 'Aim' : `${hold} here, and aim`} for orange on the next ramp.`
     }
     if ((keys & (LEFT | RIGHT)) !== bit) {
-        return `Hold ${name}.`
+        return `${hold}.`
     }
     const high = -run.astray * beside.side
     if (high > TOO_HIGH_UNITS * settings.difficulty.rampWidth) {
         return 'Too high. Turn a little away from the ramp.'
     }
     return high < -TOO_LOW_UNITS * settings.difficulty.rampWidth ? 'Too low. Turn a little toward the ramp.' : ''
+}
+
+/** Slope under a skier that is worth a jet, and the charge that is worth starting one with. */
+const RISING_UNITS_PER_S = 60
+const JET_WORTH = 30
+
+/** The keys a course that teaches wants held now. A hand's buttons light up for the ones that are not. */
+const wantedKeys = (run: Run): number => {
+    const { mover, course, settings } = run
+    if (run.phase === 'finished') {
+        return 0
+    }
+    if (settings.ski === null) {
+        return course.spec.startHint === '' ? 0 : strafeToward(run)
+    }
+    // Only for as long as the hills still have something to say.
+    if ((course.sections[run.section]?.hint ?? '') === '') {
+        return 0
+    }
+    const climbing = run.section > 0 && mover.velocity.y > RISING_UNITS_PER_S && mover.energy > JET_WORTH
+    return climbing && mover.onGround ? JET : SKI
 }
 
 export const createHud = (root: HTMLElement): Hud => {
@@ -92,15 +118,15 @@ export const createHud = (root: HTMLElement): Hud => {
     let advice = ''
     let adviceUntil = 0
 
-    const hintFor = (run: Run, keys: number): string => {
+    const hintFor = (run: Run, keys: number, hand: Hand): string => {
         if (course === null || run.phase === 'finished') {
             return ''
         }
         if (run.phase === 'ready') {
-            return performance.now() < adviceUntil ? advice : course.spec.startHint
+            return performance.now() < adviceUntil ? advice : startHint(hand, course)
         }
         // Only the course that teaches says more than its own hints, except that W is always a mistake.
-        const now = coach(run, keys)
+        const now = coach(run, keys, hand)
         if (now !== '' && performance.now() >= adviceUntil - COACH_SHOWN_MS && (teaches || (keys & FORWARD) !== 0)) {
             advice = now
             adviceUntil = performance.now() + COACH_SHOWN_MS
@@ -112,7 +138,7 @@ export const createHud = (root: HTMLElement): Hud => {
         const beside = course.line[run.lineIndex + 1]
         const next = course.line.slice(run.lineIndex + 1).find((point) => point.side !== 0)
         const index = run.settings.ski === null && beside?.side === 0 ? next?.section : beside?.section
-        return course.sections[index ?? 0]?.hint ?? ''
+        return sectionHint(hand, course, index ?? 0)
     }
 
     return {
@@ -121,14 +147,14 @@ export const createHud = (root: HTMLElement): Hud => {
             teaches = next.terrain === null && next.spec.startHint !== ''
             banner.textContent = ''
         },
-        update(run, keys, isBot, ghost) {
+        update(run, keys, isBot, ghost, hand) {
             const v = run.mover.velocity
             clock.textContent = clockText(run.timeMs)
             clock.dataset['note'] = isBot ? 'watching the bot' : ghost && `ghost: ${ghost}`
             speed.textContent = Math.hypot(v.x, v.z).toFixed(0)
-            hint.textContent = hintFor(run, keys)
+            hint.textContent = hintFor(run, keys, hand)
             split.hidden = performance.now() > splitUntil
-            pad.hidden = isBot
+            pad.hidden = isBot || hand !== 'keys'
             for (const { lamp, bit } of lamps) {
                 lamp.className = (keys & bit) === 0 ? '' : 'on'
                 lamp.hidden = bit === JET && run.settings.ski === null
@@ -138,6 +164,8 @@ export const createHud = (root: HTMLElement): Hud => {
             fill.style.width = `${(run.phase === 'finished' ? 1 : here / all) * 100}%`
             energy.hidden = run.settings.ski === null
             charge.style.height = `${(run.mover.energy / (run.settings.ski?.energy ?? 1)) * 100}%`
+            const wanted = isBot ? 0 : wantedKeys(run)
+            return (keys & wanted) === wanted ? 0 : wanted
         },
         split(timeMs, deltaMs, against) {
             splitUntil = performance.now() + SPLIT_SHOWN_MS
@@ -146,9 +174,9 @@ export const createHud = (root: HTMLElement): Hud => {
                 deltaMs === null ? clockText(timeMs) : `${sign}${(deltaMs / 1000).toFixed(2)} on ${against}`
             split.className = `split ${deltaMs !== null && deltaMs > 0 ? 'behind' : 'ahead'}`
         },
-        finish(run, isBest) {
+        finish(run, isBest, hand) {
             const falls = run.falls === 0 ? 'no falls' : `${run.falls} ${run.falls === 1 ? 'fall' : 'falls'}`
-            banner.textContent = `${clockText(run.timeMs)}  ${falls}${isBest ? '  new best' : ''}  R to go again`
+            banner.textContent = `${clockText(run.timeMs)}  ${falls}${isBest ? '  new best' : ''}  ${AGAIN[hand]}`
         },
         fell() {
             const why = performance.now() < adviceUntil + 1500 ? advice : ''

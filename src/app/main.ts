@@ -9,12 +9,17 @@ import { createRun, createRunner, record, replay } from '../core/run.ts'
 import type { Run } from '../core/run.ts'
 import { clonePreset, PRESETS, steppingOf } from '../core/settings.ts'
 import type { PresetId, Settings } from '../core/settings.ts'
+import { createControllerReader, findController, LOOK_DEG_PER_S } from '../input/gamepad.ts'
+import type { ButtonId } from '../input/pad.ts'
+import { createHands, DRAG_DEG_PER_PX, DRAG_PITCH_SHARE, helpTurn } from '../input/steer.ts'
 import { createHud } from './hud.ts'
 import { createMenu } from './menu.ts'
 import type { Choices } from './menu.ts'
 import { createView } from './scene.ts'
 import { createSound } from './sound.ts'
-import { loadBest, saveBest } from './store.ts'
+import { loadBest, loadTouch, saveBest, saveTouch } from './store.ts'
+import { createTouchLayer } from './touch.ts'
+import type { Hand } from './words.ts'
 
 const params = new URLSearchParams(location.search)
 const isPreset = (id: string | null): id is PresetId => id !== null && Object.hasOwn(PRESETS, id)
@@ -27,6 +32,7 @@ const choices: Choices = {
     sensitivity: 2.2,
     fovDeg: 95,
     showGhost: true,
+    touch: loadTouch(),
 }
 
 const element = (id: string): HTMLElement => {
@@ -63,6 +69,8 @@ interface Session {
     ghost: { run: Run; next: () => boolean } | null
     bot: ((run: Run) => Input) | null
     wallMs: number
+    /** Left for the menu in the middle of a run, which can go on. */
+    paused: boolean
 }
 
 const findRival = (settings: Settings): Rival => {
@@ -107,6 +115,7 @@ const makeSession = (bot: Session['bot']): Session => {
         ghost: makeGhost({ course, settings, rival }),
         bot,
         wallMs: steppingOf(settings).wallMs,
+        paused: false,
     }
 }
 
@@ -116,10 +125,17 @@ let session = makeSession(
     botAsked === null ? null : makeBot(choices.settings, skillAsked, Number(params.get('seed') ?? 1)),
 )
 
+const LEVEL = -0.12
+const DEGREE = Math.PI / 180
 let yaw = 0
-let pitch = -0.12
+let pitch = LEVEL
+/** Held on the keyboard and the mouse. */
 let keys = 0
+/** What the last step was given, whichever hand it came from. */
+let sent = 0
 let playing = false
+/** A run that begins again under a thumb waits for the thumb: nobody can press the moment a menu goes away. */
+let waiting = false
 let owedMs = 0
 let roll = 0
 let widen = 0
@@ -136,7 +152,38 @@ const restart = (): void => {
     session.bot = bot === null ? null : makeBot(session.settings, skillAsked, 1)
     view.clearGhost()
     hud.clear()
+    hands.reset()
     owedMs = 0
+    if (hand() !== 'keys') {
+        pitch = LEVEL
+    }
+}
+
+// What the player steers with. The keyboard and the mouse always work; touch and a controller add to them.
+const isTouchScreen = matchMedia('(hover: none) and (pointer: coarse)').matches
+let byTouch = isTouchScreen
+let controllerUsed = false
+const readController = createControllerReader()
+const hands = createHands()
+const controller = (): ReturnType<typeof findController> => findController(navigator.getGamepads?.() ?? [])
+const hand = (): Hand => {
+    if ((byTouch || controllerUsed) && controller() !== null) {
+        return 'gamepad'
+    }
+    return byTouch ? (choices.touch.oneThumb ? 'thumb' : 'touch') : 'keys'
+}
+let controllerKeys = 0
+/** False while the press that left the menu is still down: it must not walk off the edge as well. */
+let letGo = true
+
+/** The keys for one step, from everything the player can hold. */
+const keysHeld = (run: Run): number => {
+    const now = hand()
+    if (now === 'keys') {
+        return keys
+    }
+    const held = { keys: touch.pad.keys() | controllerKeys, touching: touch.pad.touching() }
+    return keys | hands.keysFor(run, held, now === 'thumb', yaw)
 }
 
 /** One step of the simulation, and what follows from it. */
@@ -145,7 +192,11 @@ const tick = (yawNow: number): void => {
     if (run.placed !== null) {
         yaw = (run.placed / 65_536) * 2 * Math.PI
     }
-    const input = session.bot?.(run) ?? { yaw: stepsFromRadians(run.placed === null ? yawNow : yaw), keys }
+    const input = session.bot?.(run) ?? {
+        yaw: stepsFromRadians(run.placed === null ? yawNow : yaw),
+        keys: keysHeld(run),
+    }
+    sent = input.keys
     Object.assign(before, run.mover.position)
     if (
         run.phase === 'ready' &&
@@ -194,14 +245,101 @@ const tick = (yawNow: number): void => {
             // It is the one to beat from the next restart, storage or no storage.
             session.rival = { label: 'your best', inputs: [...inputs], splitsMs }
         }
-        hud.finish(run, isBest)
+        hud.finish(run, isBest, hand())
     }
 }
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t
 
+/** Turn the view by a drag or a stick, in radians, with whatever help the settings give a coarse hand. */
+const turnBy = (left: number, up: number): void => {
+    if (playing && !waiting && session.bot === null) {
+        yaw += helpTurn(session.run, yaw, left)
+        pitch = clamp(pitch + up, -0.9, 0.7)
+    }
+}
+
+const readHands = (elapsedMs: number): void => {
+    const drag = touch.pad.takeDrag()
+    const perPx = DRAG_DEG_PER_PX * choices.touch.dragSpeed * DEGREE
+    turnBy(-drag.x * perPx, -drag.y * perPx * DRAG_PITCH_SHARE)
+
+    const connected = controller()
+    controllerKeys = 0
+    if (connected !== null) {
+        const { keys: pushed, look, actions, used } = readController(connected, session.settings.ski !== null)
+        controllerUsed ||= used
+        letGo ||= pushed === 0
+        controllerKeys = letGo ? pushed : 0
+        // The slider sits at 2.2 for a mouse, so that is this stick's normal speed too.
+        const turned = (LOOK_DEG_PER_S * (choices.sensitivity / 2.2) * DEGREE * Math.min(elapsedMs, 120)) / 1000
+        turnBy(-look.x * turned, -look.y * turned * DRAG_PITCH_SHARE)
+        for (const action of actions) {
+            act(action)
+        }
+        if (used && letGo) {
+            waiting = false
+        }
+    }
+    if (touch.pad.touching()) {
+        waiting = false
+    }
+    showHand()
+}
+
+const act = (action: 'restart' | 'menu' | 'confirm' | 'checkpoint'): void => {
+    if (!playing) {
+        if (action === 'confirm' || action === 'menu') {
+            letGo = false
+            if (canResume()) {
+                resume()
+            } else {
+                play(false)
+            }
+        }
+    } else if (action === 'restart') {
+        restart()
+    } else if (action === 'menu') {
+        setPlaying(false)
+    } else if (action === 'checkpoint') {
+        keys |= RESPAWN
+    }
+}
+
+let shown = ''
+let shownHand: Hand = hand()
+/** Buttons, words and menu follow the hand: a controller that connects takes the buttons away, and gives them back. */
+const showHand = (): void => {
+    const now = hand()
+    const skiing = session.settings.ski !== null
+    const visible = playing || peeking
+    const watching = session.bot !== null && playing
+    const state = JSON.stringify([now, skiing, visible, watching, choices.touch])
+    if (state === shown) {
+        return
+    }
+    const before = shownHand
+    shown = state
+    shownHand = now
+    document.documentElement.dataset['hand'] = now
+    const { size, opacity, oneThumb } = choices.touch
+    const buttons = visible && (now === 'touch' || now === 'thumb')
+    element('pad').hidden = !visible || now === 'keys'
+    touch.show(buttons ? { size, opacity, oneThumb, skiing, watching } : null)
+    if (!playing) {
+        // Drawn again only for another hand: a slider must not be swapped out under a finger.
+        if (before !== now && !element('menu').hidden) {
+            menu.show(true)
+        }
+    } else if (before === 'gamepad' && buttons && !watching) {
+        // The controller went away in the middle of a run.
+        waiting = true
+    }
+}
+
 const frame = (elapsedMs: number): void => {
-    if (playing) {
+    readHands(elapsedMs)
+    if (playing && !waiting) {
         owedMs += Math.min(elapsedMs, 120)
         while (owedMs >= session.wallMs) {
             tick(yaw)
@@ -237,10 +375,27 @@ const frame = (elapsedMs: number): void => {
         // Too close, it would be all you see.
         ghost: ghost !== null && apart > 150 ? ghostAt : null,
     })
-    hud.update(run, keys, session.bot !== null, rival?.label ?? '')
-    sound.update(playing ? Math.hypot(v.x, v.y, v.z) : 0, playing && mover.onRamp)
+    const now = hand()
+    const wanted = hud.update(run, sent, session.bot !== null, rival?.label ?? '', now)
+    if (now === 'touch' || now === 'thumb') {
+        const lit = new Set<ButtonId>(run.phase === 'finished' ? ['restart'] : [])
+        for (const [id, bit] of LIGHTS) {
+            if ((wanted & bit) !== 0) {
+                lit.add(id)
+            }
+        }
+        touch.light(lit)
+    }
+    const moving = playing && !waiting
+    sound.update(moving ? Math.hypot(v.x, v.y, v.z) : 0, moving && mover.onRamp)
 }
 
+const LIGHTS: [ButtonId, number][] = [
+    ['left', LEFT],
+    ['right', RIGHT],
+    ['ski', SKI],
+    ['jet', JET],
+]
 const KEYS: Record<string, number> = {
     KeyW: FORWARD,
     ArrowUp: FORWARD,
@@ -263,8 +418,10 @@ const keyBit = (code: string): number => {
 }
 
 const setPlaying = (on: boolean): void => {
+    session.paused = !on && playing && session.run.phase !== 'finished' && session.run.tick > 0
     playing = on
     keys = 0
+    touch.pad.release()
     menu.show(!on)
     element('hud').hidden = !on
 }
@@ -281,14 +438,60 @@ const lockPointer = async (): Promise<void> => {
 const play = (bot: boolean): void => {
     session = makeSession(bot ? makeBot(choices.settings, skillAsked, 1) : null)
     restart()
-    sound.start()
-    setPlaying(true)
-    lockPointer().catch(() => {
-        // No lock (an embedded page): the mouse still steers, up to the edge of the window.
-    })
+    waiting = false
+    begin()
 }
 
-const menu = createMenu(element('menu'), choices, play)
+const begin = (): void => {
+    sound.start()
+    setPlaying(true)
+    if (hand() === 'keys') {
+        // Never on touch: iPhones have no pointer lock.
+        lockPointer().catch(() => {
+            // No lock (an embedded page): the mouse still steers, up to the edge of the window.
+        })
+    }
+}
+
+const resume = (): void => {
+    waiting = hand() !== 'keys' && session.bot === null
+    begin()
+}
+
+const touch = createTouchLayer(element('pad'), (button) => {
+    if (button === 'restart' || button === 'menu') {
+        act(button)
+    }
+})
+
+/** Only while the menu still shows the run that waits: another course chosen means another run. */
+const canResume = (): boolean =>
+    session.paused &&
+    session.course.spec.id === choices.course &&
+    session.settings.preset === choices.settings.preset
+
+/** While a button setting moves, the menu steps back to show the buttons. */
+let peeking = false
+let peekTimer: ReturnType<typeof setTimeout> | undefined
+const PEEK_MS = 900
+const peek = (): void => {
+    saveTouch(choices.touch)
+    peeking = true
+    element('menu').classList.add('peek')
+    clearTimeout(peekTimer)
+    peekTimer = setTimeout(() => {
+        peeking = false
+        element('menu').classList.remove('peek')
+    }, PEEK_MS)
+}
+
+const menu = createMenu(element('menu'), choices, {
+    play,
+    resume,
+    canResume,
+    hand,
+    touchChanged: peek,
+})
 
 document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === null && playing) {
@@ -304,6 +507,33 @@ document.addEventListener('mousemove', (event) => {
     yaw -= event.movementX * perCount
     pitch = clamp(pitch - event.movementY * perCount, -1.5, 1.5)
 })
+// Which hand is at work, seen before anything uses it. A tap also fires made-up mouse events, but as a pointer it
+// always says what it is.
+document.addEventListener('pointerdown', ({ pointerType }) => {
+    byTouch = pointerType === 'touch' || (byTouch && pointerType !== 'mouse')
+})
+document.addEventListener('pointermove', ({ pointerType, movementX, movementY }) => {
+    if (pointerType === 'mouse' && Math.abs(movementX) + Math.abs(movementY) > 0) {
+        byTouch = false
+        controllerUsed = false
+    }
+})
+// The first tap, click or key anywhere is what lets the sound start.
+for (const type of ['touchend', 'click', 'keydown']) {
+    document.addEventListener(type, () => sound.start(), { passive: true })
+}
+// Safari zooms on a pinch whatever the page asks for.
+for (const type of ['gesturestart', 'gesturechange']) {
+    document.addEventListener(type, (event) => event.preventDefault(), { passive: false })
+}
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        if (playing) {
+            setPlaying(false)
+        }
+        sound.rest()
+    }
+})
 document.addEventListener('keydown', (event) => {
     if (!playing || event.repeat) {
         return
@@ -311,6 +541,9 @@ document.addEventListener('keydown', (event) => {
     const bit = keyBit(event.code)
     if (bit !== 0) {
         event.preventDefault()
+        byTouch = false
+        controllerUsed = false
+        waiting = false
         keys |= bit
     }
     if (event.code === 'KeyR') {

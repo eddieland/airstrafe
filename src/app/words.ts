@@ -1,0 +1,136 @@
+import type { Course } from '../core/course.ts'
+import { JET, LEFT, SKI } from '../core/move.ts'
+
+/** What the player steers with. `thumb` is touch with one thumb, where the game picks the strafe side. */
+export type Hand = 'keys' | 'touch' | 'thumb' | 'gamepad'
+
+/** The names on the buttons. Hints use them, so what they say to press is what the screen shows. */
+export const BUTTON_NAMES = {
+    left: 'LEFT',
+    right: 'RIGHT',
+    jump: 'JUMP',
+    ski: 'SKI',
+    jet: 'JET',
+    restart: 'RESTART',
+    menu: 'MENU',
+} as const
+
+interface Hints {
+    start: string
+    /** By section. A section not listed says the course's own hint, which must not name a key. */
+    sections: string[]
+}
+
+const HINTS: Record<Exclude<Hand, 'keys'>, Record<string, Hints>> = {
+    touch: {
+        'first-light': {
+            start: 'Hold LEFT to walk off the edge, and keep holding it.',
+            sections: [
+                'The ramp is on your left: hold LEFT. Drag to look straight along it.',
+                'Other side: now hold RIGHT.',
+                'Hold LEFT, and drag to turn with the bend. Slowly.',
+                'Hold RIGHT. Look up the ramp to climb, down it to dive.',
+            ],
+        },
+        'open-hills': {
+            start: 'Hold SKI, and drag to look down the hill.',
+            sections: [
+                'Hold SKI: no friction. Downhill is speed.',
+                'Slide your thumb to JET to climb the rise. Slide back at the top.',
+            ],
+        },
+    },
+    thumb: {
+        'first-light': {
+            start: 'Tap to go. Then drag anywhere to look along the ramp.',
+            sections: [
+                'The ramp is on your left. Drag to look straight along it.',
+                'Other side now. Look along this one.',
+                'Drag to turn with the bend. Slowly.',
+                'Look up the ramp to climb, down it to dive.',
+            ],
+        },
+        'open-hills': {
+            start: 'Tap to go, and drag to look down the hill.',
+            sections: [
+                'You are on skis: no friction. Downhill is speed.',
+                'Hold JET to climb the rise. Let go at the top.',
+            ],
+        },
+    },
+    gamepad: {
+        'first-light': {
+            start: 'Push the left stick left to walk off the edge, and keep it there.',
+            sections: [
+                'The ramp is on your left: left stick left. Look straight along it.',
+                'Other side: now left stick right.',
+                'Left stick left, and turn your view with the bend. Slowly.',
+                'Left stick right. Look up the ramp to climb, down it to dive.',
+            ],
+        },
+        'open-hills': {
+            start: 'Hold the left trigger to ski, and look down the hill.',
+            sections: [
+                'Hold the left trigger to ski: no friction. Downhill is speed.',
+                'Hold the right trigger to jet up the rise. Let go at the top.',
+            ],
+        },
+    },
+}
+
+export const startHint = (hand: Hand, course: Course): string =>
+    hand === 'keys' ? course.spec.startHint : (HINTS[hand][course.spec.id]?.start ?? goHint(hand))
+
+export const sectionHint = (hand: Hand, course: Course, index: number): string => {
+    const own = course.sections[index]?.hint ?? ''
+    return hand === 'keys' ? own : (HINTS[hand][course.spec.id]?.sections[index] ?? own)
+}
+
+/** A course that does not teach says nothing at its start, but only a keyboard player can be expected to find W. */
+const goHint = (hand: Exclude<Hand, 'keys'>): string =>
+    ({ touch: 'Hold LEFT to go.', thumb: 'Tap to go.', gamepad: 'Push the left stick to go.' })[hand]
+
+/** "Hold A", in the words of the hand that has to do it. Empty where the game does it by itself. */
+export const holdWord = (hand: Hand, key: number): string => {
+    const isLeft = key === LEFT
+    if (key === SKI) {
+        return { keys: 'Hold Space', touch: 'Hold SKI', thumb: '', gamepad: 'Hold the left trigger' }[hand]
+    }
+    if (key === JET) {
+        return { keys: 'Hold Shift', touch: 'Hold JET', thumb: 'Hold JET', gamepad: 'Hold the right trigger' }[hand]
+    }
+    return {
+        keys: isLeft ? 'Hold A' : 'Hold D',
+        touch: isLeft ? 'Hold LEFT' : 'Hold RIGHT',
+        thumb: '',
+        gamepad: isLeft ? 'Left stick left' : 'Left stick right',
+    }[hand]
+}
+
+export const AGAIN: Record<Hand, string> = {
+    keys: 'R to go again',
+    touch: 'RESTART to go again',
+    thumb: 'RESTART to go again',
+    gamepad: 'Top button to go again',
+}
+
+export const helpFor = (hand: Hand, skiing: boolean): string => {
+    if (hand === 'touch') {
+        return skiing
+            ? 'Left thumb on SKI, sliding to JET. Drag anywhere else to steer. LEFT and RIGHT push the jet sideways.'
+            : 'Left thumb holds LEFT or RIGHT, the side the ramp is on. Drag anywhere else to look along it.'
+    }
+    if (hand === 'thumb') {
+        return skiing
+            ? 'Skis stay on. Drag anywhere to steer, hold JET to climb. Drags that start on JET steer too.'
+            : 'Drag anywhere to look along the ramp. The game holds the side the ramp is on.'
+    }
+    if (hand === 'gamepad') {
+        return skiing
+            ? 'Right stick to steer, left trigger to ski, right one to jet. Top button restarts, Start for this menu.'
+            : 'Left stick to surf, right stick to look, bottom button hops. Top button restarts, Start for this menu.'
+    }
+    return skiing
+        ? 'Mouse to steer, Space to ski, Shift or right button to jet. R restarts, T goes back a gate, M mutes.'
+        : 'Mouse and A / D to surf. R restarts, T goes back a checkpoint, Space hops, M mutes, Esc for this menu.'
+}

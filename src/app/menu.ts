@@ -1,6 +1,9 @@
 import type { CourseId } from '../core/play.ts'
 import { clonePreset, steppingOf } from '../core/settings.ts'
 import type { Difficulty, Faults, PresetId, Settings } from '../core/settings.ts'
+import type { TouchChoices } from './store.ts'
+import { helpFor } from './words.ts'
+import type { Hand } from './words.ts'
 
 export interface Choices {
     course: CourseId
@@ -8,10 +11,21 @@ export interface Choices {
     sensitivity: number
     fovDeg: number
     showGhost: boolean
+    touch: TouchChoices
 }
 
 export interface Menu {
+    /** Draws it again: what it offers depends on what the player steers with, and on whether a run is waiting. */
     show: (on: boolean) => void
+}
+
+export interface MenuActions {
+    play: (bot: boolean) => void
+    resume: () => void
+    canResume: () => boolean
+    hand: () => Hand
+    /** A touch setting moved: keep it, and let the player see the buttons. */
+    touchChanged: () => void
 }
 
 const COURSES: [CourseId, string, string][] = [
@@ -32,6 +46,11 @@ const SLIDERS: [Exclude<keyof Difficulty, 'checkpoints'>, string, number, number
     ['tickHz', 'Tick rate', 30, 200, 1],
     ['strafeAssist', 'Strafe assist', 0, 1, 0.05],
 ]
+const THUMB_BUTTONS: [boolean, string, string][] = [
+    [false, 'Two thumbs', 'One strafes, one looks.'],
+    [true, 'One thumb', 'Only look. The game strafes.'],
+]
+type TouchSlider = 'dragSpeed' | 'size' | 'opacity'
 const FAULTS: [keyof Faults, string][] = [
     ['frameRatePhysics', 'Physics at the frame rate'],
     ['wholeMilliseconds', 'Whole-millisecond steps'],
@@ -50,7 +69,8 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', classNam
     return element
 }
 
-export const createMenu = (root: HTMLElement, choices: Choices, play: (bot: boolean) => void): Menu => {
+export const createMenu = (root: HTMLElement, choices: Choices, actions: MenuActions): Menu => {
+    const { play } = actions
     const slider = (
         label: string,
         [low, high, by]: [number, number, number],
@@ -92,6 +112,8 @@ export const createMenu = (root: HTMLElement, choices: Choices, play: (bot: bool
     const draw = (): void => {
         const { settings } = choices
         const skiing = settings.ski !== null
+        const hand = actions.hand()
+        const byTouch = hand === 'touch' || hand === 'thumb'
         const panel = make('div', '', 'panel')
 
         const courses = make('div', '', 'courses')
@@ -113,7 +135,27 @@ export const createMenu = (root: HTMLElement, choices: Choices, play: (bot: bool
         go.addEventListener('click', () => play(false))
         const watch = make('button', 'Watch the bot')
         watch.addEventListener('click', () => play(true))
+        if (actions.canResume()) {
+            const resume = make('button', 'Resume', 'go')
+            resume.addEventListener('click', actions.resume)
+            go.className = ''
+            go.textContent = 'Play again'
+            start.append(resume)
+        }
         start.append(go, watch)
+
+        const thumbs = make('div', '', 'thumbs')
+        const { touch } = choices
+        for (const [oneThumb, label, about] of byTouch ? THUMB_BUTTONS : []) {
+            const button = make('button', '', touch.oneThumb === oneThumb ? 'on' : '')
+            button.append(make('strong', label), make('span', about))
+            button.addEventListener('click', () => {
+                touch.oneThumb = oneThumb
+                actions.touchChanged()
+                draw()
+            })
+            thumbs.append(button)
+        }
 
         const presets = make('div', '', 'presets')
         for (const [id, label] of skiing ? [] : PRESET_BUTTONS) {
@@ -200,15 +242,33 @@ export const createMenu = (root: HTMLElement, choices: Choices, play: (bot: bool
         }
 
         const mouse = make('div', '', 'group')
-        mouse.append(
+        const touchSlider = (label: string, range: [number, number, number], key: TouchSlider): HTMLElement =>
             slider(
-                'Mouse sensitivity',
-                [0.2, 8, 0.1],
-                () => choices.sensitivity,
+                label,
+                range,
+                () => touch[key],
                 (value) => {
-                    choices.sensitivity = value
+                    touch[key] = value
+                    actions.touchChanged()
                 },
-            ),
+            )
+        mouse.append(
+            ...(byTouch
+                ? [
+                      touchSlider('Drag speed', [0.4, 2.5, 0.05], 'dragSpeed'),
+                      touchSlider('Button size', [0.7, 1.5, 0.05], 'size'),
+                      touchSlider('Button opacity', [0.2, 1, 0.05], 'opacity'),
+                  ]
+                : [
+                      slider(
+                          hand === 'gamepad' ? 'Look speed' : 'Mouse sensitivity',
+                          [0.2, 8, 0.1],
+                          () => choices.sensitivity,
+                          (value) => {
+                              choices.sensitivity = value
+                          },
+                      ),
+                  ]),
             slider(
                 'Field of view',
                 [75, 120, 1],
@@ -240,10 +300,8 @@ export const createMenu = (root: HTMLElement, choices: Choices, play: (bot: bool
             wasOpen = more.open
         })
 
-        const help = skiing
-            ? 'Mouse to steer, Space to ski, Shift or right button to jet. R restarts, T goes back a gate, M mutes.'
-            : 'Mouse and A / D to surf. R restarts, T goes back a checkpoint, Space hops, M mutes, Esc for this menu.'
-        panel.append(courses, start, presets, make('p', help, 'help'), more)
+        const help = helpFor(hand, skiing)
+        panel.append(courses, start, thumbs, presets, make('p', help, 'help'), more)
         root.replaceChildren(panel)
         refreshNote()
     }
@@ -251,6 +309,9 @@ export const createMenu = (root: HTMLElement, choices: Choices, play: (bot: bool
     draw()
     return {
         show(on) {
+            if (on) {
+                draw()
+            }
             root.hidden = !on
         },
     }
