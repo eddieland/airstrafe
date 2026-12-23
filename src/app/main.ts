@@ -5,43 +5,49 @@ import { angleBetween, clamp, stepsFromRadians, vec } from '../core/math.ts'
 import { BACK, FORWARD, JET, JUMP, LEFT, RESPAWN, RIGHT, SKI } from '../core/move.ts'
 import type { Input } from '../core/move.ts'
 import { makeBot, makeCourse, playBot } from '../core/play.ts'
-import type { CourseId } from '../core/play.ts'
 import { createRun, createRunner, record, replay } from '../core/run.ts'
 import type { Run } from '../core/run.ts'
-import { clonePreset, PRESETS, steppingOf } from '../core/settings.ts'
-import type { PresetId, Settings } from '../core/settings.ts'
+import { clonePreset, steppingOf } from '../core/settings.ts'
+import type { Settings } from '../core/settings.ts'
 import { createControllerReader, findController, LOOK_DEG_PER_S } from '../input/gamepad.ts'
+import type { ControllerAction } from '../input/gamepad.ts'
 import type { ButtonId } from '../input/pad.ts'
 import { createHands, DRAG_DEG_PER_PX, DRAG_PITCH_SHARE, helpTurn } from '../input/steer.ts'
 import type { PersonId } from '../ladder/people.ts'
+import { isPreset, loadChoices, modeOf, saveChoices, settingsOf } from './choices.ts'
+import type { Against } from './choices.ts'
+import { make, makeIconButton } from './dom.ts'
+import { focused, layerNow, moveFocus, slide } from './focus.ts'
+import { createHome } from './home.ts'
 import { clockText, createHud, THE_BOT } from './hud.ts'
-import { createMenu } from './menu.ts'
-import type { Choices } from './menu.ts'
+import { MODES, PLACES } from './lists.ts'
+import { makeNoticeDoor } from './notice.ts'
 import { beatAt, COUNT_IN_MS, createPauseScreen } from './pause.ts'
-import { createView } from './scene.ts'
+import { createPlaySheet, timeOf } from './play-sheet.ts'
 import { createRivals } from './rivals.ts'
-import type { RivalRun } from './rivals.ts'
+import type { RivalRun, Row } from './rivals.ts'
+import { createView } from './scene.ts'
+import { createSettingsSheet } from './settings-sheet.ts'
 import { createSound } from './sound.ts'
 import { createSparks, sparkUse } from './sparks.ts'
+import { loadSparkBest } from './spark-store.ts'
 import { boardKey, loadBest, loadTouch, saveBest, saveTouch } from './store.ts'
 import { createTouchLayer } from './touch.ts'
 import type { Hand } from './words.ts'
 
 const params = new URLSearchParams(location.search)
-const isPreset = (id: string | null): id is PresetId => id !== null && Object.hasOwn(PRESETS, id)
-const COURSE_IDS: CourseId[] = ['first-light', 'long-water', 'open-hills']
 
-const presetAsked = params.get('preset')
-const courseAsked = COURSE_IDS.find((id) => id === params.get('course')) ?? 'first-light'
-const choices: Choices = {
-    course: courseAsked,
-    settings: clonePreset(isPreset(presetAsked) ? presetAsked : courseAsked === 'open-hills' ? 'ski' : 'easy'),
-    sensitivity: 2.2,
-    fovDeg: 95,
-    showGhost: true,
-    sparks: courseAsked === 'open-hills' ? null : sparkUse(params.get('sparks')),
-    touch: loadTouch(),
+/** What Play starts: as it was left the last time, unless the address says otherwise. */
+const choices = loadChoices(loadTouch())
+const courseAsked = PLACES.find(({ id }) => id === params.get('course'))
+if (courseAsked !== undefined) {
+    choices.course = courseAsked.id
 }
+const presetAsked = params.get('preset')
+if (isPreset(presetAsked)) {
+    choices[presetAsked === 'ski' ? 'ski' : 'surf'] = clonePreset(presetAsked)
+}
+choices.mode = params.has('sparks') ? sparkUse(params.get('sparks')) : choices.mode
 
 const element = (id: string): HTMLElement => {
     const found = document.querySelector<HTMLElement>(`#${id}`)
@@ -80,26 +86,30 @@ interface Session {
     bot: Bot | null
     makeBot: (() => Bot) | null
     wallMs: number
-    /** It stands still, and can go on. */
-    paused: boolean
 }
 
-/** Somebody from the board, chosen to race, on the board they were chosen on. */
-let raced: { id: PersonId; board: string; run: RivalRun } | null = null
-const racedNow = (settings: Settings): typeof raced =>
-    raced !== null && sparks.use() === null && raced.board === boardKey(choices.course, settings) ? raced : null
+/** The run of whoever was chosen from the board, on the board they were chosen on. Fetched when Play needs it. */
+let chased: { id: PersonId; board: string; timeMs: number | null; run: RivalRun } | null = null
+const boardNow = (): string => boardKey(choices.course, settingsOf(choices))
+const rowOf = (who: Against): Row | undefined =>
+    rivals.rows(choices.course, settingsOf(choices)).find(({ id }) => id === who)
+/** Whose ghost it will be: 'best' is the bot until there is a best. */
+const againstNow = (): Against =>
+    choices.against === 'best' && loadBest(choices.course, settingsOf(choices)) === null ? 'bot' : choices.against
 
 const findRival = (settings: Settings): Rival | null => {
     if (sparks.use() !== null) {
-        // Only your own best with these sparks. The bot's ghost would be one more light among them.
+        // Only your own best with these lights. The bot's ghost would be one more light among them.
         const own = sparks.best(settings)
         return own === null ? null : { label: 'your best', waits: false, ...own }
     }
-    const chosen = racedNow(settings)
-    if (chosen !== null) {
-        return { ...chosen.run, waits: true }
+    if (choices.against === 'nobody') {
+        return null
     }
-    const best = loadBest(choices.course, settings)
+    if (chased !== null && chased.id === choices.against && chased.board === boardNow()) {
+        return { ...chased.run, waits: true }
+    }
+    const best = choices.against === 'bot' ? null : loadBest(choices.course, settings)
     if (best !== null) {
         return { label: 'your best', inputs: best.inputs, splitsMs: best.splitsMs, waits: false }
     }
@@ -128,14 +138,15 @@ const makeGhost = ({ course, settings, rival }: Pick<Session, 'course' | 'settin
     return { run, next }
 }
 
-const makeSession = (makeBotNow: Session['makeBot']): Session => {
-    const settings = structuredClone(choices.settings)
+/** With `raced` false nobody races it: a scene to look at, or a run to watch, has no use for a ghost. */
+const makeSession = (makeBotNow: Session['makeBot'], raced: boolean): Session => {
+    const settings = structuredClone(settingsOf(choices))
     const course = makeCourse(choices.course, settings)
     view.showCourse(course)
     hud.setCourse(course)
     const run = createRun(course, settings)
-    sparks.begin(choices.sparks, course, run)
-    const rival = choices.showGhost ? findRival(settings) : null
+    sparks.begin(modeOf(choices), course, run)
+    const rival = raced ? findRival(settings) : null
     return {
         course,
         settings,
@@ -147,7 +158,6 @@ const makeSession = (makeBotNow: Session['makeBot']): Session => {
         bot: makeBotNow?.() ?? null,
         makeBot: makeBotNow,
         wallMs: steppingOf(settings).wallMs,
-        paused: false,
     }
 }
 
@@ -155,7 +165,7 @@ const botAsked = params.get('bot')
 const seedAsked = Number(params.get('seed') ?? 1)
 const skillAsked = botAsked === 'beginner' || botAsked === 'regular' ? botAsked : 'expert'
 /** The bot that shows how it is done, sparks included. */
-const makeGuide = (): Bot => sparks.steer(makeBot(choices.settings, skillAsked, seedAsked))
+const makeGuide = (): Bot => sparks.steer(makeBot(settingsOf(choices), skillAsked, seedAsked))
 
 /** Plays a run from the board, step by step. */
 const playerOf = ({ inputs }: RivalRun): Bot => {
@@ -168,7 +178,7 @@ const playerOf = ({ inputs }: RivalRun): Bot => {
     }
     return ({ tick }) => steps[tick] ?? { yaw: steps.at(-1)?.yaw ?? 0, keys: 0 }
 }
-let session = makeSession(botAsked === null ? null : makeGuide)
+let session = makeSession(makeGuide, false)
 /**
  * Who from the board is being watched. The camera then looks where they go and not where they look: Alien's view jumps
  * at every step, and nobody could watch that.
@@ -319,7 +329,7 @@ const tick = (yawNow: number): void => {
                 saveBest({ course: choices.course, settings, timeMs, splitsMs, inputs: [...inputs] })
             }
             // It is the one to beat from the next restart, storage or no storage.
-            if (racedNow(settings) === null) {
+            if (choices.against === 'best' || !timed) {
                 session.rival = { label: 'your best', inputs: [...inputs], splitsMs, waits: false }
             }
         }
@@ -359,21 +369,39 @@ const readHands = (elapsedMs: number): void => {
     showHand()
 }
 
-const act = (action: 'restart' | 'menu' | 'confirm' | 'checkpoint'): void => {
-    // The message of the day is open over the menu: a controller's button must not start a run under it.
-    if (document.querySelector('dialog[open]') !== null) {
-        return
-    }
-    if (!playing) {
-        if (action === 'confirm' || action === 'menu') {
-            if (pauseScreen.shown() || canResume()) {
-                resume()
-            } else {
-                play(false)
-            }
-        } else if (action === 'restart' && pauseScreen.shown()) {
-            again()
+const SCREENS = ['home', 'pause', 'corners']
+/** A press on a controller while no run goes on. What is on top gets it: under a dialog nothing may start a run. */
+const actInMenu = (action: ControllerAction): void => {
+    const layer = layerNow(SCREENS.map(element))
+    const dialog = layer.find((one) => one instanceof HTMLDialogElement)
+    const on = focused(layer)
+    if (action === 'back' || (action === 'menu' && dialog !== undefined)) {
+        dialog?.close()
+    } else if (action === 'up' || action === 'down') {
+        moveFocus(layer, action === 'up' ? -1 : 1)
+    } else if (action === 'left' || action === 'right') {
+        const by = action === 'left' ? -1 : 1
+        if (dialog === undefined && !home.hidden()) {
+            home.turn(by)
+        } else if (!slide(on, by)) {
+            moveFocus(layer, by)
         }
+    } else if (action === 'confirm' && on !== null) {
+        on.click()
+    } else if (dialog === undefined && (action === 'confirm' || action === 'menu')) {
+        if (pauseScreen.shown()) {
+            resume()
+        } else {
+            void play()
+        }
+    } else if (dialog === undefined && action === 'restart' && pauseScreen.shown()) {
+        again()
+    }
+}
+
+const act = (action: ControllerAction): void => {
+    if (!playing) {
+        actInMenu(action)
     } else if (action === 'restart') {
         restart()
     } else if (action === 'menu') {
@@ -410,8 +438,8 @@ const showHand = (): void => {
     }
     if (!playing) {
         // Drawn again only for another hand: a slider must not be swapped out under a finger.
-        if (before !== now && !element('menu').hidden) {
-            menu.show(true)
+        if (before !== now) {
+            settingsSheet.refresh()
         }
     } else if (before === 'gamepad' && controller() === null && !watching) {
         // The controller went away in the middle of a run.
@@ -433,6 +461,8 @@ const frame = (elapsedMs: number): void => {
             tick(yaw)
             owedMs -= session.wallMs
         }
+    } else if (!home.hidden()) {
+        showOff(elapsedMs)
     }
     const { run, ghost, rival } = session
     const { mover } = run
@@ -470,6 +500,7 @@ const frame = (elapsedMs: number): void => {
         watching: session.bot === null ? null : (watched ?? THE_BOT),
         ghost: rival?.label ?? '',
         hand: now,
+        goes: hands.goes(),
         countIn: beatAt(countInMs),
         highIsFine: sparks.use() === 'dare',
     })
@@ -519,24 +550,34 @@ const letGo = (): void => {
     touch.pad.release()
 }
 
-/** One of three is on the screen: the run, the pause screen over it, or the menu. */
-const showStage = (stage: 'run' | 'pause' | 'menu'): void => {
+/** One of three is on the screen: the run, the pause screen over it, or the first screen. */
+const showStage = (stage: 'run' | 'pause' | 'home'): void => {
     playing = stage === 'run'
-    if (stage === 'menu') {
+    if (stage === 'home') {
         letGo()
     }
-    menu.show(stage === 'menu')
+    element('corners').hidden = stage === 'run'
+    home.show(stage === 'home')
     pauseScreen.show(stage === 'pause', clockText(session.run.timeMs))
-    element('hud').hidden = stage === 'menu'
+    element('hud').hidden = stage === 'home'
 }
 
-/** The run stands still, whatever the reason. A run that is over has nothing to go back to: that is the menu. */
+const goHome = (): void => {
+    showStage('home')
+    lookAt()
+    practice()
+}
+
+/** The run stands still, whatever the reason. A run that is over has nothing to go back to: that is the way home. */
 const pause = (): void => {
     if (!playing) {
         return
     }
-    session.paused = session.run.phase !== 'finished'
-    showStage(session.paused ? 'pause' : 'menu')
+    if (session.run.phase === 'finished') {
+        goHome()
+    } else {
+        showStage('pause')
+    }
     // Last, and only where there is one: an iPhone has no pointer lock, nor the function that lets go of it.
     if (document.pointerLockElement) {
         document.exitPointerLock()
@@ -566,18 +607,44 @@ const captureMouse = (): void => {
     })
 }
 
-const play = (bot: boolean): void => {
+/** The player pressed Play: on the platform, and with one thumb already on the way off it. */
+const start = (): void => {
     watched = null
-    session = makeSession(bot ? makeGuide : null)
+    session = makeSession(null, true)
     restart()
+    pitch = LEVEL
+    if (hand() === 'thumb') {
+        hands.go()
+    }
     begin()
+}
+/** Whoever was chosen first has their run played again, which takes a moment. */
+const play = async (): Promise<void> => {
+    if (home.waits()) {
+        return
+    }
+    const { against } = choices
+    const row = modeOf(choices) === null ? rowOf(against) : undefined
+    if (row?.id && row.timeMs !== null) {
+        const board = boardNow()
+        if (chased?.id !== row.id || chased.board !== board || chased.timeMs !== row.timeMs) {
+            home.wait(`${row.name} gets ready`)
+            const run = await rivals.runOf(row.id, choices.course, structuredClone(settingsOf(choices)))
+            home.wait(null)
+            if (!stillWanted(board) || choices.against !== against || document.querySelector('dialog[open]') !== null) {
+                return
+            }
+            chased = run === null ? null : { id: row.id, board, timeMs: row.timeMs, run }
+        }
+    }
+    start()
 }
 
 const begin = (): void => {
     sound.start()
     rivals.rest()
-    session.paused = false
     showStage('run')
+    fadeIn()
     if (hand() === 'keys') {
         captureMouse()
     }
@@ -595,7 +662,7 @@ const again = (): void => {
     restart()
     begin()
 }
-const pauseScreen = createPauseScreen(element('pause'), { resume, restart: again, leave: () => showStage('menu') })
+const pauseScreen = createPauseScreen(element('pause'), { resume, restart: again, leave: goHome })
 
 const touch = createTouchLayer(element('pad'), (button) => {
     // The finger that was on one when the pause came lifts under the pause screen.
@@ -604,14 +671,6 @@ const touch = createTouchLayer(element('pad'), (button) => {
     }
 })
 
-/** Only while the menu still shows the run that waits: another course, or a moved slider, means another run. */
-const canResume = (): boolean =>
-    session.paused &&
-    session.run.tick > 0 &&
-    session.course.spec.id === choices.course &&
-    JSON.stringify(session.settings) === JSON.stringify(choices.settings) &&
-    sparks.use() === choices.sparks
-
 /** While a button setting moves, the menu steps back to show the buttons. */
 let peeking = false
 let peekTimer: ReturnType<typeof setTimeout> | undefined
@@ -619,80 +678,198 @@ const PEEK_MS = 900
 const peek = (): void => {
     saveTouch(choices.touch)
     peeking = true
-    element('menu').classList.add('peek')
+    document.documentElement.classList.add('peek')
     clearTimeout(peekTimer)
     peekTimer = setTimeout(() => {
         peeking = false
-        element('menu').classList.remove('peek')
+        document.documentElement.classList.remove('peek')
     }, PEEK_MS)
 }
 
-const rivals = createRivals(() => menu.refreshBoard())
+const rivals = createRivals(() => {
+    home.refresh()
+    playSheet.refresh()
+})
+/** Whether what was pressed can still start: a run takes a moment to come, and the player goes on pressing. */
+const stillWanted = (board: string): boolean =>
+    board === boardNow() &&
+    modeOf(choices) === null &&
+    !home.hidden() &&
+    !document.hidden
+
+const watch = async (who: Against): Promise<void> => {
+    let bot = makeGuide
+    let label: string | null = null
+    if (who !== 'bot' && who !== 'best' && who !== 'nobody') {
+        const board = boardNow()
+        const run = await rivals.runOf(who, choices.course, structuredClone(settingsOf(choices)))
+        // Who closed the sheet in the meantime does not want to watch any more.
+        if (run === null || !stillWanted(board) || document.querySelector('.plays[open]') === null) {
+            return
+        }
+        bot = () => playerOf(run)
+        label = run.label
+    }
+    session = makeSession(bot, false)
+    watched = label
+    restart()
+    for (const sheet of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) {
+        sheet.close()
+    }
+    begin()
+}
+
+// Behind the first screen the bot surfs the chosen place, at half speed: it is a view, and nobody has to follow it.
+const SHOW_PACE = 0.5
+const FADE_MS = 260
+/** Its view follows more slowly than a player's: this is to be looked at. */
+const SHOW_EASE_MS = 240
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+const veil = element('veil')
+let shownPlace = ''
+let lookTimer: ReturnType<typeof setTimeout> | undefined
+/** From dark to the picture. */
+const fadeIn = (): void => {
+    veil.classList.remove('dark')
+}
+const setScene = (): void => {
+    const place = PLACES.find(({ id }) => id === choices.course)
+    watched = null
+    session = makeSession(makeGuide, false)
+    restart()
+    shownPlace = placeNow()
+    pitch = LEVEL
+    const steps = ((place?.from ?? 0) * 1000) / session.wallMs
+    for (let i = 0; i < steps; i += 1) {
+        stepShow(1)
+    }
+    fadeIn()
+}
+const placeNow = (): string => JSON.stringify([boardNow(), modeOf(choices)])
+/** Show the chosen place, through the dark. */
+const lookAt = (): void => {
+    veil.classList.add('dark')
+    clearTimeout(lookTimer)
+    lookTimer = setTimeout(() => {
+        if (!home.hidden()) {
+            setScene()
+        }
+    }, FADE_MS)
+}
+const stepShow = (ease: number): void => {
+    const { run, bot } = session
+    const input = bot?.(run)
+    if (input === undefined) {
+        return
+    }
+    Object.assign(before, run.mover.position)
+    yaw += angleBetween(yaw, (input.yaw / 65_536) * 2 * Math.PI) * ease
+    session.step(run, input)
+}
+const showOff = (elapsedMs: number): void => {
+    const { run } = session
+    if (still.matches || veil.classList.contains('dark')) {
+        return
+    }
+    owedMs += Math.min(elapsedMs, 120) * SHOW_PACE
+    while (owedMs >= session.wallMs) {
+        owedMs -= session.wallMs
+        stepShow(Math.min(1, session.wallMs / SHOW_EASE_MS))
+        if (run.news === 'fall' || run.phase === 'finished') {
+            // Round again.
+            lookAt()
+            return
+        }
+    }
+}
+
 /** Practice waits until the sliders rest. */
 let choseTimer: ReturnType<typeof setTimeout> | undefined
 const CHOSE_MS = 400
-
-const fetchRun = async (id: PersonId): Promise<RivalRun | null> =>
-    rivals.runOf(id, choices.course, structuredClone(choices.settings))
-/** Whether what was pressed can still start: a run takes a moment to come, and the player goes on pressing. */
-const stillWanted = (board: string): boolean =>
-    board === boardKey(choices.course, choices.settings) &&
-    choices.sparks === null &&
-    !playing &&
-    !pauseScreen.shown() &&
-    !document.hidden &&
-    document.querySelector('dialog[open]') === null
-/** The player pressed to race somebody. Their run is played again first, which takes a moment. */
-const race = async (id: PersonId): Promise<void> => {
-    const board = boardKey(choices.course, choices.settings)
-    const run = await fetchRun(id)
-    if (run !== null && stillWanted(board)) {
-        raced = { id, board, run }
-        choices.showGhost = true
-        play(false)
+const practice = (): void => {
+    if (!playing && modeOf(choices) === null && params.get('at') === null) {
+        rivals.practice(choices.course, structuredClone(settingsOf(choices)))
     }
 }
-const raceSelf = (): void => {
-    raced = null
-    choices.showGhost = true
-    play(false)
-}
-const watch = async (id: PersonId): Promise<void> => {
-    const board = boardKey(choices.course, choices.settings)
-    const run = await fetchRun(id)
-    if (run !== null && stillWanted(board)) {
-        session = makeSession(() => playerOf(run))
-        watched = run.label
-        restart()
-        begin()
-    }
+/** Something was chosen: keep it, and show it once the player rests. */
+const chose = (): void => {
+    saveChoices(choices)
+    home.refresh()
+    clearTimeout(choseTimer)
+    choseTimer = setTimeout(() => {
+        if (!home.hidden() && placeNow() !== shownPlace) {
+            lookAt()
+            practice()
+        }
+    }, CHOSE_MS)
 }
 
-const menu = createMenu(element('menu'), choices, {
-    play,
-    resume,
-    canResume,
-    race,
-    raceSelf,
-    watch,
-    // The times on it are of runs against the clock alone.
-    hasBoard: () => choices.sparks === null,
-    board: () => ({
-        rows: rivals.rows(choices.course, choices.settings),
-        next: rivals.next(choices.course, choices.settings),
-        raced: racedNow(choices.settings)?.id ?? null,
-    }),
-    chose: () => {
-        clearTimeout(choseTimer)
-        choseTimer = setTimeout(() => {
-            if (!playing && choices.sparks === null && params.get('at') === null) {
-                rivals.practice(choices.course, structuredClone(choices.settings))
-            }
-        }, CHOSE_MS)
+/** What Play plays, in one line. */
+const lineNow = (): string => {
+    const mode = modeOf(choices)
+    if (mode !== null) {
+        const { name, about } = MODES.find(({ id }) => id === mode) ?? { name: 'Guide', about: 'Follow the lights.' }
+        return `${name}: ${about.charAt(0).toLowerCase()}${about.slice(1)}`
+    }
+    const against = againstNow()
+    if (against === 'bot') {
+        return 'Follow the bot\u2019s ghost'
+    }
+    if (against === 'nobody') {
+        return 'Only you and the clock'
+    }
+    if (against === 'best') {
+        return `Against your best, ${clockText(loadBest(choices.course, settingsOf(choices))?.timeMs ?? 0)}`
+    }
+    const row = rowOf(against)
+    return row === undefined ? 'Follow the bot\u2019s ghost' : `Against ${row.name}, ${timeOf(row)}`
+}
+
+const home = createHome(element('home'), {
+    at: () => PLACES.findIndex(({ id }) => id === choices.course),
+    travel: (to) => {
+        choices.course = PLACES[to]?.id ?? choices.course
+        saveChoices(choices)
+        lookAt()
+        practice()
     },
+    line: lineNow,
+    play: () => void play(),
+    openPlays: () => playSheet.open(),
+})
+const playSheet = createPlaySheet(choices, {
+    rows: () => {
+        const settings = settingsOf(choices)
+        return { rows: rivals.rows(choices.course, settings), next: rivals.next(choices.course, settings) }
+    },
+    against: againstNow,
+    lights: () => {
+        const mode = modeOf(choices)
+        const best = mode === null ? null : loadSparkBest(mode, choices.course, settingsOf(choices))
+        return best === null
+            ? ''
+            : mode === 'flow'
+              ? `${best.longest} in a row`
+              : `${best.taken} ${best.taken === 1 ? 'light' : 'lights'} in ${clockText(best.timeMs)}`
+    },
+    chose,
+    play: () => void play(),
+    watch,
+})
+const settingsSheet = createSettingsSheet(choices, {
     hand,
+    inRun: () => pauseScreen.shown(),
+    chose,
     touchChanged: peek,
 })
+// The same two corners on the first screen and on the pause screen.
+element('corners').append(
+    ...makeNoticeDoor(),
+    make('span', 'Airstrafe', 'wordmark'),
+    makeIconButton('M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'Settings', 'icon settings-door', () =>
+        settingsSheet.open(),
+    ),
+)
 
 document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === null) {
@@ -741,15 +918,35 @@ matchMedia('(orientation: portrait)').addEventListener('change', () => {
         interrupt()
     }
 })
+/** Keys while no run goes on. Sliders and dialogs have their own use for them, and nothing starts under a dialog. */
+const keyInMenu = (event: KeyboardEvent): void => {
+    if (document.querySelector('dialog[open]') !== null) {
+        return
+    }
+    if (pauseScreen.shown()) {
+        if (event.code === 'KeyR') {
+            again()
+        }
+        return
+    }
+    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+        event.preventDefault()
+        home.turn(event.code === 'ArrowLeft' ? -1 : 1)
+    } else if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
+        event.preventDefault()
+        moveFocus(layerNow(SCREENS.map(element)), event.code === 'ArrowUp' ? -1 : 1)
+    } else if ((event.code === 'Enter' || event.code === 'Space') && document.activeElement === document.body) {
+        void play()
+    }
+}
 document.addEventListener('keydown', (event) => {
     // A key held through a pause, or through another window, only says so by repeating.
     const bit = playing || pauseScreen.shown() ? keyBit(event.code) : 0
     keys |= bit
-    if (pauseScreen.shown() && event.code === 'KeyR' && !event.repeat) {
-        again()
-        return
-    }
     if (!playing) {
+        if (!event.repeat) {
+            keyInMenu(event)
+        }
         return
     }
     if (bit !== 0) {
@@ -803,11 +1000,12 @@ globalThis.addEventListener('pagehide', interrupt)
 // For pictures: ?bot=expert&at=12 plays the bot to 12 seconds and holds still.
 const at = params.get('at')
 if (at === null) {
-    menu.show(true)
-    element('hud').hidden = true
+    showStage('home')
+    setScene()
+    practice()
     let last = performance.now()
     const loop = (now: number): void => {
-        if (playing) {
+        if (playing || !home.hidden()) {
             view.keepPace(now - last)
         }
         frame(now - last)
@@ -817,6 +1015,9 @@ if (at === null) {
     }
     requestAnimationFrame(loop)
 } else {
+    if (botAsked !== null) {
+        session = makeSession(makeGuide, true)
+    }
     playing = true
     const target = (Number(at) * 1000) / session.wallMs
     for (let i = 0; i < target; i += 1) {
@@ -832,6 +1033,8 @@ if (at === null) {
     for (let i = 0; i < 30; i += 1) {
         frame(16)
     }
-    menu.show(false)
+    element('home').hidden = true
+    element('corners').hidden = true
+    fadeIn()
     document.documentElement.dataset['ready'] = '1'
 }

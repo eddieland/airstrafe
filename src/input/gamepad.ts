@@ -9,7 +9,9 @@ export interface Controller {
     buttons: readonly { pressed: boolean; value: number }[]
 }
 
-export type ControllerAction = 'restart' | 'menu' | 'confirm' | 'checkpoint'
+export type ControllerAction = 'restart' | 'menu' | 'confirm' | 'checkpoint' | 'back' | Direction
+/** For a menu: once for each push. */
+export type Direction = 'up' | 'down' | 'left' | 'right'
 
 export interface ControllerState {
     keys: number
@@ -29,6 +31,7 @@ export const LOOK_DEG_PER_S = 190
 
 /** The standard layout: A and the bumpers, the triggers, and so on, by their place and not their name. */
 const FACE_DOWN = 0
+const FACE_RIGHT = 1
 const FACE_LEFT = 2
 const FACE_UP = 3
 const BUMPERS = [4, 5]
@@ -36,7 +39,10 @@ const LEFT_TRIGGER = 6
 const RIGHT_TRIGGER = 7
 const VIEW = 8
 const START = 9
-const DPAD = { up: 12, left: 14, right: 15 }
+const DPAD = { up: 12, down: 13, left: 14, right: 15 }
+/** Far enough to mean it, in a menu. */
+const PUSHED = 0.6
+const DIRECTIONS = ['up', 'down', 'left', 'right'] as const
 
 /**
  * A real controller, or null. Some Android phones list their fingerprint reader as a gamepad: that has no sticks. And
@@ -65,6 +71,7 @@ export const createControllerReader = (): ((
     /** A press made in the menu is still down: it must not hop as well. What was held before the menu counts on. */
     let spent = false
     let from = -1
+    let pushedBefore = new Set<Direction>()
 
     return ({ index, axes, buttons }, skiing, inMenu = false) => {
         const down = new Set(buttons.flatMap((button, i) => (button.pressed || button.value > 0.4 ? [i] : [])))
@@ -107,6 +114,13 @@ export const createControllerReader = (): ((
         if (went(START)) {
             actions.push('menu')
         }
+        if (went(FACE_RIGHT)) {
+            actions.push('back')
+        }
+        const stick = { up: -steerY, down: steerY, left: -steerX, right: steerX }
+        const pushed = new Set(DIRECTIONS.filter((way) => stick[way] > PUSHED || down.has(DPAD[way])))
+        actions.push(...[...pushed].filter((way) => !pushedBefore.has(way)))
+        pushedBefore = pushed
         before = down
         const look = { x: shaped(lookX), y: shaped(lookY) }
         return { keys, look, actions, used: keys !== 0 || actions.length > 0 || look.x !== 0 || look.y !== 0 }

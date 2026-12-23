@@ -11,6 +11,8 @@ export interface HudState {
     watching: string | null
     ghost: string
     hand: Hand
+    /** It walks off the start by itself. */
+    goes: boolean
     /** The run goes on in this many beats. 0 while it runs. */
     countIn: number
     /** There is something to fetch up there, so the coach leaves it alone. */
@@ -145,7 +147,8 @@ export const createHud = (root: HTMLElement): Hud => {
             return ''
         }
         if (run.phase === 'ready') {
-            return performance.now() < adviceUntil ? advice : startHint(hand, course)
+            const hint = state.goes ? sectionHint(hand, course, 0) : startHint(hand, course)
+            return performance.now() < adviceUntil ? advice : hint
         }
         // Only the course that teaches says more than its own hints, except that W is always a mistake.
         const now = coach(run, state)

@@ -14,6 +14,7 @@
     "shots": "node tools/shots.ts",
     "phone": "node tools/phone.ts",
     "pause": "node tools/pause.ts",
+    "home": "node tools/home.ts",
     "ladder": "node tools/ladder.ts",
     "alien": "node tools/alien.ts",
     "film": "node tools/film.ts",

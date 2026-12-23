@@ -79,6 +79,10 @@ export interface Hands {
     /** Turn what the fingers hold into the keys for one step. */
     keysFor: (run: Run, held: { keys: number; touching: boolean }, oneThumb: boolean, yaw: number) => number
     reset: () => void
+    /** Walk off the start without waiting for a finger: the press that began the run was one. */
+    go: () => void
+    /** Whether that is still ahead. */
+    goes: () => boolean
 }
 
 /**
@@ -87,11 +91,12 @@ export interface Hands {
  */
 export const createHands = (): Hands => {
     let going = false
+    let sent = false
     return {
         keysFor(run, { keys, touching }, oneThumb, yaw) {
             if (run.placed !== null && run.phase === 'ready') {
                 // Put back at the start by a fall: only a finger that is down now starts again.
-                going = false
+                going = sent
             }
             const wants = oneThumb ? touching : keys !== 0
             if (run.settings.ski !== null) {
@@ -106,6 +111,7 @@ export const createHands = (): Hands => {
                 return going ? FORWARD | (keys & JUMP) : 0
             }
             going = false
+            sent = false
             if (oneThumb) {
                 return (keys & JUMP) | strafeForThumb(run)
             }
@@ -113,6 +119,11 @@ export const createHands = (): Hands => {
         },
         reset() {
             going = false
+            sent = false
         },
+        go() {
+            sent = true
+        },
+        goes: () => sent,
     }
 }

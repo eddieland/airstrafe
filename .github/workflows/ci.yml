@@ -49,6 +49,24 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run pause
 
+  # The first screen on every size of screen, as it is and as it would be with more in the game.
+  home:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run home
+
   # Lints the workflows themselves: actionlint for mistakes, zizmor for security.
   workflows:
     runs-on: ubuntu-latest
@@ -70,7 +88,7 @@ jobs:
   # The one check the org ruleset requires. It passes when every job in `needs` passes. Add each new job to `needs`.
   ci-passed:
     if: ${{ always() }}
-    needs: [check, pause, workflows]
+    needs: [check, pause, home, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
