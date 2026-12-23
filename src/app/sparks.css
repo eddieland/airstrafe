@@ -31,16 +31,10 @@
     }
 }
 
-/* The coach calls a dare too high, and it is. Whoever goes for one knows how to surf. */
-#hud[data-sparks='dare'] .hint {
-    visibility: hidden;
-}
-
 .spark-flash {
     inset: 0;
     background: radial-gradient(ellipse 75% 60% at 50% 100%, rgb(255 190 110 / 30%), transparent 70%);
     opacity: 0;
-    mix-blend-mode: screen;
 }
 
 .spark-flash[data-kind='dare'] {
@@ -50,7 +44,6 @@
 /* The light goes out for a moment, from the edges in. */
 .spark-flash[data-kind='broke'] {
     background: radial-gradient(ellipse 85% 85% at 50% 45%, transparent 45%, rgb(52 8 10 / 72%));
-    mix-blend-mode: normal;
 }
 
 .sparks.broke {
@@ -70,11 +63,35 @@
     opacity: 0.85;
 }
 
+.modes:empty,
+.mode-note:empty {
+    display: none;
+}
+
 html:not([data-hand='keys']) .sparks {
     top: calc(max(8px, env(safe-area-inset-top)) + 7px);
     left: calc(50% + 70px);
     font-size: 19px;
     line-height: 1.1;
+}
+
+/* Held upright there is no room between the clock and the button: under the clock, on one line. */
+@media (orientation: portrait) {
+    html:not([data-hand='keys']) .sparks {
+        top: calc(max(8px, env(safe-area-inset-top)) + 47px);
+        left: 50%;
+        transform-origin: center;
+        translate: -50%;
+    }
+
+    html:not([data-hand='keys']) .sparks::after {
+        display: inline;
+        margin-left: 6px;
+    }
+
+    html:not([data-hand='keys']) .sparks[data-note='']::after {
+        display: none;
+    }
 }
 
 @media (width < 640px), (height < 480px) {

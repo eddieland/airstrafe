@@ -35,7 +35,7 @@ const choices: Choices = {
     sensitivity: 2.2,
     fovDeg: 95,
     showGhost: true,
-    sparks: sparkUse(params.get('sparks')),
+    sparks: courseAsked === 'open-hills' ? null : sparkUse(params.get('sparks')),
     touch: loadTouch(),
 }
 
@@ -132,10 +132,9 @@ const makeSession = (bot: Session['bot']): Session => {
 }
 
 const botAsked = params.get('bot')
+const seedAsked = Number(params.get('seed') ?? 1)
 const skillAsked = botAsked === 'beginner' || botAsked === 'regular' ? botAsked : 'expert'
-let session = makeSession(
-    botAsked === null ? null : sparks.steer(makeBot(choices.settings, skillAsked, Number(params.get('seed') ?? 1))),
-)
+let session = makeSession(botAsked === null ? null : sparks.steer(makeBot(choices.settings, skillAsked, seedAsked)))
 
 const LEVEL = -0.12
 const DEGREE = Math.PI / 180
@@ -161,7 +160,7 @@ const restart = (): void => {
     session.run = createRun(session.course, session.settings)
     session.inputs = []
     session.ghost = makeGhost(session)
-    session.bot = bot === null ? null : sparks.steer(makeBot(session.settings, skillAsked, 1))
+    session.bot = bot === null ? null : sparks.steer(makeBot(session.settings, skillAsked, seedAsked))
     sparks.restart(session.run)
     view.clearGhost()
     hud.clear()
@@ -418,6 +417,7 @@ const frame = (elapsedMs: number): void => {
         ghost: rival?.label ?? '',
         hand: now,
         waiting,
+        highIsFine: sparks.use() === 'dare',
     })
     if (now === 'touch' || now === 'thumb') {
         const lit = new Set<ButtonId>(run.phase === 'finished' ? ['restart'] : [])
@@ -488,7 +488,7 @@ const captureMouse = (): void => {
 }
 
 const play = (bot: boolean): void => {
-    session = makeSession(bot ? sparks.steer(makeBot(choices.settings, skillAsked, 1)) : null)
+    session = makeSession(bot ? sparks.steer(makeBot(choices.settings, skillAsked, seedAsked)) : null)
     restart()
     waiting = false
     begin()

@@ -88,6 +88,8 @@ interface Bit {
 }
 
 export interface SparkView {
+    /** Forget what still flies about from the run before. */
+    clear: () => void
     show: (sparks: readonly Spark[], linked: boolean) => void
     /** Throw off the bits of a taken spark, to fly along with the player for a moment. */
     burst: (spark: Spark, eye: Vec3, velocity: Vec3, heat: number) => void
@@ -141,8 +143,11 @@ export const createSparkView = (scene: Scene): SparkView => {
         show(next, link) {
             sparks = next
             linked = link
-            bits = []
             mesh.visible = next.length > 0
+        },
+        clear() {
+            bits = []
+            darkUntilMs = 0
         },
         burst(spark, eye, velocity, heat) {
             // It is under the chin by now. The bits start ahead of the eye, on the side the spark was.

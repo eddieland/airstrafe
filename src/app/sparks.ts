@@ -56,6 +56,7 @@ export interface Sparks {
 
 export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Sparks => {
     const view = createSparkView(scene)
+    const still = matchMedia('(prefers-reduced-motion: reduce)')
     const count = document.createElement('div')
     count.className = 'sparks'
     const flash = document.createElement('div')
@@ -108,7 +109,11 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
         haul = createHaul(sparks, run)
         fresh = []
         heat = 0
+        kick = 0
+        glow = 0
         done = false
+        count.classList.remove('hit')
+        view.clear()
         sinceBreakMs = Infinity
         snapped = false
     }
@@ -122,6 +127,7 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
             sparks = use === null ? [] : laySparks(course, use)
             view.show(sparks, use === 'flow')
             count.hidden = sparks.length === 0
+            flash.hidden = count.hidden
             hud.dataset['sparks'] = use ?? ''
             restart(run)
         },
@@ -167,8 +173,6 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
         },
         draw(camera, velocity, elapsedMs) {
             if (use === null) {
-                glow = 0
-                flash.style.opacity = '0'
                 return 0
             }
             const hot = use === 'flow' ? clamp(haul.chain / FULL_HEAT, 0, 1) : 0
@@ -210,7 +214,7 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
             glow *= Math.exp(-elapsedMs / (flash.dataset['kind'] === 'broke' ? 260 : 110))
             const kicked = kick
             kick *= Math.exp(-elapsedMs / 90)
-            return kicked
+            return still.matches ? 0 : kicked
         },
     }
 }
