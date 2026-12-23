@@ -6,7 +6,7 @@ import type { Vec3 } from '../core/math.ts'
 import type { Input } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
 import type { Settings } from '../core/settings.ts'
-import { chase } from '../core/spark-bot.ts'
+import { chase, throughSparks } from '../core/spark-bot.ts'
 import { collect, createHaul, laySparks } from '../core/sparks.ts'
 import type { Haul, Spark, SparkUse } from '../core/sparks.ts'
 import type { Sound } from './sound.ts'
@@ -50,6 +50,11 @@ export interface Sparks {
     best: (settings: Settings) => { inputs: number[]; splitsMs: number[] } | null
     /** Have a bot go for the sparks of the course it plays. */
     steer: (bot: (run: Run) => Input) => (run: Run) => Input
+    /**
+     * The run as the help for thumbs should see it. The help makes the view heavy around a line, and around the safe
+     * line that holds a thumb back from every dare: so in Dare it is the line through them.
+     */
+    helped: (run: Run) => Run
     /** Draw them. Returns degrees to widen the picture by: the kick of a pickup. */
     draw: (camera: Camera, velocity: Vec3, elapsedMs: number) => number
 }
@@ -75,6 +80,7 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
         from: { x: 0, y: 0, z: 0 },
     }
     let id = ''
+    let helped = (run: Run): Run => run
     /** Taken since the last picture. */
     let fresh: Spark[] = []
     let heat = 0
@@ -126,6 +132,7 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
             id = course.spec.id
             sparks = use === null ? [] : laySparks(course, use)
             view.show(sparks, use === 'flow')
+            helped = use === 'dare' ? throughSparks(sparks) : (same) => same
             count.hidden = sparks.length === 0
             flash.hidden = count.hidden
             hud.dataset['sparks'] = use ?? ''
@@ -171,6 +178,7 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
                 return chaser(run)
             }
         },
+        helped: (run) => helped(run),
         draw(camera, velocity, elapsedMs) {
             if (use === null) {
                 return 0

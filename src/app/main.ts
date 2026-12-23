@@ -333,7 +333,7 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t
 /** Turn the view by a drag or a stick, in radians, with whatever help the settings give a coarse hand. */
 const turnBy = (left: number, up: number): void => {
     if (playing && !waiting && session.bot === null) {
-        yaw += helpTurn(session.run, yaw, left)
+        yaw += helpTurn(sparks.helped(session.run), yaw, left)
         pitch = clamp(pitch + up, -0.9, 0.7)
     }
 }

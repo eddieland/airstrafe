@@ -122,10 +122,13 @@ for (const id of COURSES.filter((one) => only === '' || one === only)) {
     process.stdout.write(`\n${id}, ${preset}, ${use}: ${sparks.length} sparks, ${RUNS} runs a row\n\n`)
     const hold = (skill: SkillId, misjudge: number, seed: number, through: readonly Spark[]): ((run: Run) => Input) => {
         if (hand !== 'mouse') {
-            // Only the player goes for the sparks. The game's help for a thumb knows nothing of them.
-            const options = { screen: SMALL_PHONE, oneThumb: hand === 'one' }
-            const mindful = through.length === 0 ? undefined : throughSparks(through)
-            return createThumbBot(settings, skill, seed, mindful === undefined ? options : { ...options, mindful })
+            // As in the game: only in Dare does the help for thumbs know of the sparks, whether the player goes or not.
+            return createThumbBot(settings, skill, seed, {
+                screen: SMALL_PHONE,
+                oneThumb: hand === 'one',
+                mindful: throughSparks(through),
+                helped: throughSparks(use === 'dare' ? sparks : []),
+            })
         }
         const { misjudgeUnits, ...rest } = SKILLS[skill]
         const bot = createBot({ ...rest, misjudgeUnits: misjudgeUnits * misjudge }, seed)

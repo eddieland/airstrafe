@@ -85,8 +85,10 @@ const TURNING = 2
 export interface ThumbOptions {
     screen: Screen
     oneThumb: boolean
-    /** What the player has in mind of the run, when that is not the course's own line. The game's help stays the same. */
+    /** What the player has in mind of the run, when that is not the course's own line. The game's help does not follow it. */
     mindful?: (run: Run) => Run
+    /** What the game's help for thumbs steadies the view around, when that is not the course's own line either. */
+    helped?: (run: Run) => Run
 }
 
 /** A small iPhone held sideways: the least room to play in. */
@@ -96,7 +98,10 @@ export const createThumbBot = (
     settings: Settings,
     skill: SkillId,
     seed: number,
-    { screen, oneThumb, mindful = (run) => run }: ThumbOptions = { screen: SMALL_PHONE, oneThumb: false },
+    { screen, oneThumb, mindful = (run) => run, helped = (run) => run }: ThumbOptions = {
+        screen: SMALL_PHONE,
+        oneThumb: false,
+    },
 ): ((run: Run) => Input) => {
     const thumb: Thumb = THUMBS[skill]
     const skiing = settings.ski !== null
@@ -206,7 +211,7 @@ export const createThumbBot = (
                 press(first ? (run.course.line.find((point) => point.side !== 0)?.side === 1 ? LEFT : RIGHT) : keys)
             }
             turn(goal === null ? 0 : angleBetween(yaw, goal), oneThumb && skiing && (keys & JET) !== 0)
-            yaw += helpTurn(run, yaw, (-pad.takeDrag().x * DRAG_DEG_PER_PX * Math.PI) / 180)
+            yaw += helpTurn(helped(run), yaw, (-pad.takeDrag().x * DRAG_DEG_PER_PX * Math.PI) / 180)
         }
         input.keys = hands.keysFor(run, { keys: pad.keys(), touching: pad.touching() }, oneThumb, yaw)
         input.yaw = stepsFromRadians(yaw)
