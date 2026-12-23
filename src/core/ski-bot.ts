@@ -1,4 +1,4 @@
-import type { Skill } from './bot.ts'
+import type { Intent, Skill } from './bot.ts'
 import { angleBetween, clamp, createRandom, gaussian, stepsFromRadians } from './math.ts'
 import { FORWARD, JET, LEFT, RIGHT, SKI } from './move.ts'
 import type { Input } from './move.ts'
@@ -33,10 +33,11 @@ const slopeAtLanding = (run: Run, judgeS: number): number => {
  * A skier with the same limits as the surfer. It holds the skis, turns toward the next gate, and asks one question,
  * late and a little wrong: if I coast from here, do I come down on a slope that falls away? If not, it jets.
  */
-export const createSkiBot = (skill: Skill, seed: number): ((run: Run) => Input) => {
+export const createSkierMind = (
+    skill: Pick<Skill, 'reactionMs' | 'wobbleDeg' | 'misjudgeUnits' | 'keyDelayMs'>,
+    seed: number,
+): ((run: Run) => Intent) => {
     const random = createRandom(seed)
-    const input: Input = { yaw: 0, keys: 0 }
-    let view = 0
     let wobble = 0
     let misjudged = 0
     let section = -1
@@ -47,12 +48,9 @@ export const createSkiBot = (skill: Skill, seed: number): ((run: Run) => Input) 
     return (run) => {
         const { wallMs } = steppingOf(run.settings)
         const dt = wallMs / 1000
-        if (run.placed !== null) {
-            view = (run.placed / 65_536) * 2 * Math.PI
-        }
         const beside = run.course.line[run.lineIndex]
         if (beside === undefined) {
-            return input
+            return { goal: null, keys: 0, wobble }
         }
         if (beside.section !== section) {
             ;({ section } = beside)
@@ -67,8 +65,6 @@ export const createSkiBot = (skill: Skill, seed: number): ((run: Run) => Input) 
         const off = angleBetween(going, toGate)
         // Look past the gate's side to bend the path back, as far as a wrist would.
         const goal = toGate + clamp(off * 1.2, -0.7, 0.7) + (wobble * Math.PI) / 180
-        const most = ((skill.mouseDegPerS * Math.PI) / 180) * dt
-        view += clamp(angleBetween(view, goal) * Math.min(1, dt * 8), -most, most)
 
         // The answer is a reaction time old by the time the finger moves, and off by a bit of time either way.
         const judge = (skill.wobbleDeg / 40) * gaussian(random)
@@ -83,8 +79,29 @@ export const createSkiBot = (skill: Skill, seed: number): ((run: Run) => Input) 
             pressed = wanted
         }
         const lean = Math.abs(off) > 0.06 ? (off > 0 ? LEFT : RIGHT) : 0
+        return { goal, keys: FORWARD | SKI | lean | (pressed ? JET : 0), wobble }
+    }
+}
+
+/** The skier with a mouse and keys. */
+export const createSkiBot = (skill: Skill, seed: number): ((run: Run) => Input) => {
+    const skier = createSkierMind(skill, seed)
+    const input: Input = { yaw: 0, keys: 0 }
+    let view = 0
+
+    return (run) => {
+        const dt = steppingOf(run.settings).wallMs / 1000
+        if (run.placed !== null) {
+            view = (run.placed / 65_536) * 2 * Math.PI
+        }
+        const { goal, keys } = skier(run)
+        if (goal === null) {
+            return input
+        }
+        const most = ((skill.mouseDegPerS * Math.PI) / 180) * dt
+        view += clamp(angleBetween(view, goal) * Math.min(1, dt * 8), -most, most)
         input.yaw = stepsFromRadians(view)
-        input.keys = FORWARD | SKI | lean | (pressed ? JET : 0)
+        input.keys = keys
         return input
     }
 }

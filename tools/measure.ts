@@ -6,6 +6,8 @@ import { playBot } from '../src/core/play.ts'
 import type { CourseId } from '../src/core/play.ts'
 import { clonePreset } from '../src/core/settings.ts'
 import type { Faults, PresetId, Settings } from '../src/core/settings.ts'
+import type { Run } from '../src/core/run.ts'
+import { playThumb, SMALL_PHONE } from '../src/input/thumb-bot.ts'
 
 const argument = (name: string, fallback: string): string => {
     const at = process.argv.indexOf(`--${name}`)
@@ -30,8 +32,15 @@ export interface Row {
     bySection: number[]
 }
 
-const measure = (id: CourseId, settings: Settings, label: string, skill: SkillId): Row => {
-    const runs = Array.from({ length: RUNS }, (_, seed) => playBot(id, settings, skill, seed + 1, { limitS: LIMIT_S }))
+/** What holds the bot's input: a mouse and keys, or thumbs on a small phone held sideways. */
+type Hand = 'mouse' | 'two thumbs' | 'one thumb'
+const playWith = (hand: Hand, id: CourseId, settings: Settings, skill: SkillId, seed: number): Run =>
+    hand === 'mouse'
+        ? playBot(id, settings, skill, seed, { limitS: LIMIT_S })
+        : playThumb(id, settings, skill, seed, { screen: SMALL_PHONE, oneThumb: hand === 'one thumb' }, LIMIT_S)
+
+const measure = (id: CourseId, settings: Settings, label: string, skill: SkillId, hand: Hand = 'mouse'): Row => {
+    const runs = Array.from({ length: RUNS }, (_, seed) => playWith(hand, id, settings, skill, seed + 1))
     const done = runs.filter((run) => run.phase === 'finished')
     const clean = done.filter((run) => run.falls === 0)
     const times = done.map((run) => run.timeMs).toSorted((a, b) => a - b)
@@ -73,15 +82,20 @@ const SKILL_IDS: SkillId[] = ['beginner', 'regular', 'expert']
 process.stdout.write('| Course | Preset | Bot | Clean | Finished | Falls | Median s | Top speed | Falls by ramp |\n')
 process.stdout.write('| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n')
 const rows: Row[] = []
+/** `--touch` sends the same players again with thumbs. */
+const HANDS: Hand[] = process.argv.includes('--touch') ? ['mouse', 'two thumbs', 'one thumb'] : ['mouse']
 const onlyCourse = argument('course', '')
 const onlyPreset = argument('preset', '')
 for (const id of COURSE_IDS.filter((one) => onlyCourse === '' || one === onlyCourse)) {
     const presets: PresetId[] = id === 'open-hills' ? ['ski'] : SURF_PRESETS
     for (const preset of presets.filter((one) => onlyPreset === '' || one === onlyPreset)) {
         for (const skill of SKILL_IDS) {
-            const row = measure(id, clonePreset(preset), preset, skill)
-            rows.push(row)
-            print(row)
+            for (const hand of HANDS) {
+                const label = hand === 'mouse' ? preset : `${preset}, ${hand}`
+                const row = measure(id, clonePreset(preset), label, skill, hand)
+                rows.push(row)
+                print(row)
+            }
         }
     }
 }
