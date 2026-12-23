@@ -91,6 +91,11 @@ const unplug: Step = (page) =>
         const { madeUpPad } = globalThis as unknown as { madeUpPad: { connected: boolean } }
         madeUpPad.connected = false
     })
+const pushLeft: Step = (page) =>
+    page.evaluate(() => {
+        const { madeUpPad } = globalThis as unknown as { madeUpPad: { axes: number[] } }
+        madeUpPad.axes[0] = -1
+    })
 const press =
     (button: number): Step =>
     async (page) => {
@@ -194,6 +199,22 @@ const CASES: Case[] = [
         stop: secondFinger('[data-button="menu"]'),
         back: secondFinger(RESUME),
     },
+    {
+        name: 'a controller takes over from the thumb',
+        on: 'phone',
+        async stop(page) {
+            const box = await page.locator('[data-button="menu"]').boundingBox()
+            assert.ok(box)
+            await plug(page)
+            await pushLeft(page)
+            await page.waitForSelector('[data-button="menu"]', { state: 'detached' })
+            await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+            await twoFrames(page)
+            assert.ok(await page.locator('#pause').isHidden(), 'a button that is gone does not answer')
+            await press(START)(page)
+        },
+        back: press(START),
+    },
     { name: 'a key that stays down', on: 'desktop', holds: true, stop: letMouseGo, back: clickResume },
     {
         name: 'a stick that stays pushed',
@@ -277,10 +298,7 @@ const play = async ({ name, on, first, stop, back, out, holds }: Case): Promise<
     await (first === undefined ? (phone ? page.tap('.go:visible') : page.click('.go:visible')) : first(page))
     await page.waitForSelector('#menu', { state: 'hidden' })
     if (first !== undefined) {
-        await page.evaluate(() => {
-            const { madeUpPad } = globalThis as unknown as { madeUpPad: { axes: number[] } }
-            madeUpPad.axes[0] = -1
-        })
+        await pushLeft(page)
     } else if (phone) {
         const box = await page.locator('[data-button="left"]').boundingBox()
         assert.ok(box)

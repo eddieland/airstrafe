@@ -404,6 +404,10 @@ const showHand = (): void => {
     const buttons = visible && (now === 'touch' || now === 'thumb')
     element('pad').hidden = !visible || now === 'keys'
     touch.show(buttons ? { size, opacity, oneThumb, skiing, watching, over } : null)
+    if (visible && !buttons) {
+        // Another hand plays, and a button nobody sees must not answer. In a pause the fingers keep theirs.
+        touch.pad.setButtons([])
+    }
     if (!playing) {
         // Drawn again only for another hand: a slider must not be swapped out under a finger.
         if (before !== now && !element('menu').hidden) {

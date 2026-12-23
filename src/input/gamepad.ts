@@ -62,7 +62,7 @@ export const createControllerReader = (): ((
     inMenu?: boolean,
 ) => ControllerState) => {
     let before = new Set<number>()
-    /** The press that left the menu is still down: it must not hop as well. Everything else held counts at once. */
+    /** A press made in the menu is still down: it must not hop as well. What was held before the menu counts on. */
     let spent = false
     let from = -1
 
@@ -76,7 +76,7 @@ export const createControllerReader = (): ((
         const isDown = (...wanted: number[]): boolean => wanted.some((i) => down.has(i))
         const went = (...wanted: number[]): boolean => wanted.some((i) => down.has(i) && !before.has(i))
         const [steerX = 0, steerY = 0, lookX = 0, lookY = 0] = axes
-        spent = down.has(FACE_DOWN) && (inMenu || spent)
+        spent = down.has(FACE_DOWN) && (spent || (inMenu && went(FACE_DOWN)))
         const hop = spent ? BUMPERS : [FACE_DOWN, ...BUMPERS]
         let keys = 0
         if (steerX < -STRAFE_FROM || isDown(DPAD.left)) {

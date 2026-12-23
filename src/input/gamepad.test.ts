@@ -60,3 +60,12 @@ test('the press that leaves a menu does not hop, and a stick held through it cou
     assert.equal(read(made([-1, 0, 0, 0]), false).keys, LEFT)
     assert.equal(read(made([-1, 0, 0, 0], [0]), false).keys, LEFT | JUMP)
 })
+
+test('a button held from before a pause still counts after it', () => {
+    const read = createControllerReader()
+    read(made(), true)
+    assert.equal(read(made(undefined, [0]), true).keys, SKI)
+    read(made(undefined, [0, 9]), true, true)
+    read(made(undefined, [0]), true, true)
+    assert.equal(read(made(undefined, [0, 9]), true).keys, SKI)
+})
