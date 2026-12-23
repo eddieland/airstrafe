@@ -25,7 +25,7 @@ Open <http://localhost:5173>. Start with First Light on Easy. A mouse, a control
 | M, Esc                 | Mute; menu and settings                                 |
 
 The address takes `?course=long-water&preset=source`, and `&bot=expert&seed=3&at=17` holds a picture of the bot at 17
-seconds. `&gl=1` forces WebGL 2.
+seconds. `&sparks=guide`, `dare` or `flow` puts lights on the course to collect. `&gl=1` forces WebGL 2.
 
 ```sh
 npm run check
@@ -55,6 +55,19 @@ npm run phone -- --shots /tmp/phone
 - Drag speed, button size and opacity are under Settings. When the page hides, the run waits, and Resume holds it until
   a thumb is down.
 - When frames come slowly the picture loses pixels, down to about a quarter of them, and gets them back later.
+
+## Lights to collect
+
+![A dare on the first ramps](shots/sparks-dare.jpg)
+
+An experiment, off by default. The menu has three modes beside the timed game, each with records of its own:
+
+- **Guide**: a trail on the good line, for someone who has not read a hint.
+- **Dare**: a few lights high on a ramp or across a gap. They cost time, and sometimes a fall.
+- **Flow**: the same trail, as a chain that climbs in pitch and brightens until you miss one.
+
+They change no physics. [docs/SPARKS.md](docs/SPARKS.md) says what was measured, what was dropped and what to try next.
+`node tools/film.ts` films any of it, frame by frame.
 
 ## What is in it
 
