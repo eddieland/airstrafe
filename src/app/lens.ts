@@ -10,6 +10,8 @@ const NARROWEST = 62 * DEGREE
 const TALLEST = 98 * DEGREE
 /** Sideways, a phone is wider than a monitor: past this the sides smear, and the middle, where you aim, shrinks. */
 const WIDEST = 118 * DEGREE
+/** Upright at full speed, on a phone. */
+const MOST = 112 * DEGREE
 /** The field of view the game starts with, and the one that is fitted. What a player or speed adds comes on top. */
 const USUAL = 95 * DEGREE
 
@@ -28,5 +30,5 @@ export const verticalFov = (fovDeg: number, aspect: number, small: boolean): num
     const usual = upFrom43(USUAL)
     const enough = Math.min(TALLEST, across(NARROWEST, 1 / aspect))
     const fitted = Math.min(Math.max(usual, enough), across(WIDEST, 1 / aspect))
-    return (fitted + plain - usual) / DEGREE
+    return Math.min(fitted + plain - usual, MOST) / DEGREE
 }

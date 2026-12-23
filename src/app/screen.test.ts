@@ -83,7 +83,7 @@ test('the field of view fits a phone both ways up, and a monitor sees what it al
     assert.ok(sideToSide(verticalFov(95, upright, true), upright) >= 60)
     assert.ok(sideToSide(verticalFov(95, sideways, true), sideways) <= 118.01)
     for (const aspect of [upright, sideways]) {
-        assert.ok(verticalFov(119, aspect, true) < 125)
+        assert.ok(verticalFov(119, aspect, true) <= 112.01)
         assert.ok(verticalFov(110, aspect, true) > verticalFov(95, aspect, true) + 5, 'the slider widens')
     }
     assert.ok(Math.abs(sideToSide(verticalFov(95, 4 / 3, false), 4 / 3) - 95) < 1e-9)
