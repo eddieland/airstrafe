@@ -1,23 +1,15 @@
-# Surf: a prototype
+# Airstrafe
 
 A surfing game in the browser: ride ramps too steep to stand on, steer with the mouse and two keys, and race your own
-ghost. A second movement model, skis and a jetpack, runs on the same core. **Not for merging.** The research behind it
+ghost. A second movement model, skis and a jetpack, runs on the same core. It is a prototype. The research behind it
 is in [docs/RESEARCH.md](docs/RESEARCH.md), which also says where every number comes from.
 
 ![Racing a ghost down the first ramp](shots/ghost.jpg)
 
 ## Run it
 
-From the repository root, once:
-
 ```sh
 npm install
-```
-
-Then:
-
-```sh
-cd prototypes/surf
 npm run dev
 ```
 
@@ -135,8 +127,6 @@ I would take the first. Its next piece is a helper that shows where you will lan
 
 - **"Trials, especially Ascend" is read as Tribes: Ascend,** following your later message, so skiing is a second model
   and not a surf mode.
-- **It lives in its own folder with no new dependency.** Three and Vite come from the repository root, and nothing
-  outside `prototypes/surf` changed. The gallery does not build it, so the preview deployment does not show it.
 - **The 1.6 preset uses the surf server's air acceleration, 100,** not the stock 10.
 - **The ramp bug is acted out by a seeded die,** at odds I picked, because this collision code does not have the fault.
   It is off in the 1.6 preset, for want of a source.
