@@ -1,78 +1,93 @@
 /**
- * Film the bot: npm run film -- --course long-water --preset easy --bot alien --out /tmp/alien.mp4. Needs ffmpeg.
- * The pictures are taken one by one, so a machine without a graphics card makes the same film, only later.
+ * Film the bot, frame by frame, however slowly this machine draws:
+ * `node tools/film.ts <folder> "course=first-light&sparks=guide&bot=beginner&seed=2" [--from 2] [--to 14] [--fps 30]
+ * [--size 667x331] [--quiet] [--desk] [--watch Alien]`. It writes numbered pictures. The page runs on a clock that this
+ * script moves. With --watch it is somebody from the board, after a year of practice.
  */
-import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
+import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
 
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
-const { values } = parseArgs({
-    options: {
-        course: { type: 'string', default: 'long-water' },
-        preset: { type: 'string', default: 'easy' },
-        bot: { type: 'string', default: 'alien' },
-        from: { type: 'string', default: '0' },
-        seconds: { type: 'string', default: '30' },
-        out: { type: 'string', default: 'film.mp4' },
-        pages: { type: 'string', default: '4' },
-    },
-})
-const FPS = 30
-const frames = Math.round(Number(values.seconds) * FPS)
-const pages = Number(values.pages)
-const folder = mkdtempSync(path.join(tmpdir(), 'film-'))
-const server = await createServer({
-    root: fileURLToPath(new URL('..', import.meta.url)),
-    logLevel: 'error',
-    server: { port: 5198 },
-})
-await server.listen()
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-
-/** Each page films its own stretch: the run is the same every time, so the stretches fit together. */
-const film = async (part: number): Promise<void> => {
-    const first = Math.floor((frames * part) / pages)
-    const last = Math.floor((frames * (part + 1)) / pages)
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
-    page.setDefaultTimeout(60_000)
-    const { course, preset, bot, from } = values
-    const at = (Number(from) + first / FPS).toFixed(4)
-    const query = new URLSearchParams({ gl: '1', course, preset, bot, at, pitch: '-0.14' })
-    await page.goto(`http://localhost:5198/?${query.toString()}`)
-    await page.waitForSelector('html[data-ready="1"]')
-    for (let i = first; i < last; i += 1) {
-        /* oxlint-disable no-await-in-loop -- one picture after the other is what a film is */
-        await page.evaluate((ms) => {
-            const advance: unknown = Reflect.get(globalThis, 'advance')
-            if (typeof advance === 'function') {
-                advance(ms)
-            }
-        }, 1000 / FPS)
-        await page.screenshot({
-            path: path.join(folder, `${String(i).padStart(5, '0')}.jpg`),
-            type: 'jpeg',
-            quality: 90,
-        })
-        /* oxlint-enable no-await-in-loop */
-    }
-    await page.close()
+const [folder = 'film', query = ''] = process.argv.slice(2)
+const argument = (name: string, fallback: string): string => {
+    const at = process.argv.indexOf(`--${name}`)
+    return at === -1 ? fallback : (process.argv[at + 1] ?? fallback)
 }
-await Promise.all(Array.from({ length: pages }, (_, part) => film(part)))
+const from = Number(argument('from', '0'))
+const to = Number(argument('to', '12'))
+const fps = Number(argument('fps', '30'))
+const [width = 667, height = 331] = argument('size', '667x331').split('x').map(Number)
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const server = await createServer({ root, logLevel: 'error', server: { port: 5190 } })
+await server.listen()
+const [address = ''] = server.resolvedUrls?.local ?? []
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const page = await browser.newPage({
+    viewport: { width, height },
+    deviceScaleFactor: Number(argument('scale', '1.5')),
+    // A phone, unless asked otherwise: that is where it has to be readable.
+    hasTouch: !process.argv.includes('--desk'),
+    isMobile: !process.argv.includes('--desk'),
+})
+page.on('pageerror', (error) => {
+    process.exitCode = 1
+    process.stdout.write(`${error.message}\n`)
+})
+await page.addInitScript(() => {
+    let now = 0
+    let waiting: FrameRequestCallback[] = []
+    performance.now = () => now
+    globalThis.requestAnimationFrame = (callback) => waiting.push(callback)
+    Object.assign(globalThis, {
+        advance: (ms: number) => {
+            now += ms
+            const due = waiting
+            waiting = []
+            for (const callback of due) {
+                callback(now)
+            }
+        },
+    })
+})
+const advance = (ms: number): Promise<void> => page.evaluate(`advance(${ms})`)
+await page.addInitScript(() => {
+    const world = { seed: 7, since: Math.floor(Date.now() / 86_400_000) - 365, runs: {} }
+    localStorage.setItem('airstrafe/world/1', JSON.stringify(world))
+})
+await page.goto(`${address}?gl=1&${query}`)
+await page.getByText('Watch the bot').waitFor()
+await advance(16)
+const press = async (text: string): Promise<void> => {
+    const button = page.getByRole('button', { name: text }).first()
+    await (process.argv.includes('--desk') ? button.click() : button.tap())
+}
+const watched = argument('watch', '')
+if (watched === '') {
+    await press('Watch the bot')
+} else {
+    // Their best is there once all the practice is done.
+    await page.waitForSelector('.board[data-busy="false"]', { state: 'attached', timeout: 120_000 })
+    await page.locator('.board-row', { hasText: watched }).click()
+    await press(`Watch ${watched}`)
+    await page.waitForSelector('#menu', { state: 'hidden' })
+}
+if (process.argv.includes('--quiet')) {
+    // For someone who is to say what the picture alone tells them.
+    await page.addStyleTag({ content: '.hint, .split { visibility: hidden }' })
+}
+mkdirSync(folder, { recursive: true })
+const step = 1000 / fps
+for (let i = 0; i < to * fps; i += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one frame after the other is the point
+    await advance(step)
+    if (i >= from * fps) {
+        const name = String(i - Math.round(from * fps)).padStart(4, '0')
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await page.screenshot({ path: `${folder}/${name}.jpg`, type: 'jpeg', quality: 88, animations: 'allow' })
+    }
+}
 await browser.close()
 await server.close()
-const made = spawnSync(
-    'ffmpeg',
-    [
-        ...['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(folder, '%05d.jpg')],
-        ...['-c:v', 'libx264', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', values.out],
-    ],
-    { stdio: 'inherit' },
-)
-rmSync(folder, { recursive: true })
-process.exitCode = made.status ?? 1

@@ -48,13 +48,6 @@ export interface Rivals {
 const DAY_MS = 86_400_000
 const PLAN_FILES = import.meta.glob<PlanFile>('../ladder/plans/*.json', { import: 'default' })
 
-/** The best Alien has, however little it has thought in this player's world. For pictures. */
-export const bestPlan = async (course: CourseId, settings: Settings): Promise<RivalRun | null> => {
-    const file = await PLAN_FILES[`../ladder/plans/${course}-${presetOf(settings) ?? ''}.json`]?.()
-    const plan = file?.plans.at(-1)
-    return plan === undefined ? null : { label: 'Alien', inputs: unpackSteps(plan.steps), splitsMs: plan.splitsMs }
-}
-
 export const createRivals = (changed: () => void): Rivals => {
     const world = loadWorld()
     const boards = new Map<string, Map<PersonId, Attempt[]>>()

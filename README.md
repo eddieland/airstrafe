@@ -37,7 +37,7 @@ npm run shots
 npm run phone -- --shots /tmp/phone
 npm run ladder -- --course first-light
 npm run alien -- --course first-light --preset cs16 --minutes 5
-npm run film -- --course long-water --preset easy --bot alien --out /tmp/alien.mp4
+npm run film -- /tmp/film "course=long-water&preset=easy" --watch Alien --desk --size 1280x720 --to 35
 ```
 
 ## On a phone

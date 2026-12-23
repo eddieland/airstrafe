@@ -13,6 +13,8 @@ export interface HudState {
     hand: Hand
     /** The run stands still until the player touches something. */
     waiting: boolean
+    /** There is something to fetch up there, so the coach leaves it alone. */
+    highIsFine: boolean
 }
 
 export interface Hud {
@@ -41,7 +43,7 @@ const TOO_HIGH_UNITS = 45
 const TOO_LOW_UNITS = 55
 
 /** The mistake being made right now, in words, or nothing. This is what a server map never tells a beginner. */
-const coach = (run: Run, keys: number, hand: Hand): string => {
+const coach = (run: Run, { keys, hand, highIsFine }: HudState): string => {
     const { mover, course, settings } = run
     if (run.phase !== 'running' || settings.ski !== null) {
         return ''
@@ -65,7 +67,7 @@ const coach = (run: Run, keys: number, hand: Hand): string => {
         return `${hold}.`
     }
     const high = -run.astray * beside.side
-    if (high > TOO_HIGH_UNITS * settings.difficulty.rampWidth) {
+    if (high > TOO_HIGH_UNITS * settings.difficulty.rampWidth && !highIsFine) {
         return 'Too high. Turn a little away from the ramp.'
     }
     return high < -TOO_LOW_UNITS * settings.difficulty.rampWidth ? 'Too low. Turn a little toward the ramp.' : ''
@@ -133,7 +135,8 @@ export const createHud = (root: HTMLElement): Hud => {
     let advice = ''
     let adviceUntil = 0
 
-    const hintFor = (run: Run, keys: number, hand: Hand): string => {
+    const hintFor = (run: Run, state: HudState): string => {
+        const { keys, hand } = state
         if (course === null || run.phase === 'finished') {
             return ''
         }
@@ -141,7 +144,7 @@ export const createHud = (root: HTMLElement): Hud => {
             return performance.now() < adviceUntil ? advice : startHint(hand, course)
         }
         // Only the course that teaches says more than its own hints, except that W is always a mistake.
-        const now = coach(run, keys, hand)
+        const now = coach(run, state)
         if (now !== '' && performance.now() >= adviceUntil - COACH_SHOWN_MS && (teaches || (keys & FORWARD) !== 0)) {
             advice = now
             adviceUntil = performance.now() + COACH_SHOWN_MS
@@ -162,7 +165,8 @@ export const createHud = (root: HTMLElement): Hud => {
             teaches = next.terrain === null && next.spec.startHint !== ''
             banner.textContent = ''
         },
-        update(run, { keys, watching, ghost, hand, waiting }) {
+        update(run, state) {
+            const { keys, watching, ghost, hand, waiting } = state
             const isBot = watching !== null
             const v = run.mover.velocity
             clock.textContent = clockText(run.timeMs)
@@ -170,7 +174,7 @@ export const createHud = (root: HTMLElement): Hud => {
             speed.textContent = Math.hypot(v.x, v.z).toFixed(0)
             // Somebody from the board does it their way, which the hints would only argue with.
             const hinted = watching === null || watching === THE_BOT
-            hint.textContent = waiting ? GO_ON[hand] : hinted ? hintFor(run, keys, hand) : ''
+            hint.textContent = waiting ? GO_ON[hand] : hinted ? hintFor(run, state) : ''
             split.hidden = performance.now() > splitUntil
             pad.hidden = isBot || hand !== 'keys'
             for (const { lamp, bit } of lamps) {

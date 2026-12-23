@@ -7,6 +7,8 @@ export interface Sound {
     rest: () => void
     update: (speed: number, onRamp: boolean) => void
     chime: (hz: number) => void
+    /** Struck steel, for a spark: short, bright, and never in the way of the next one. */
+    strike: (hz: number, loud: number) => void
     toggle: () => void
 }
 
@@ -14,6 +16,13 @@ interface Layer {
     filter: BiquadFilterNode
     gain: GainNode
 }
+
+/** The overtones of a struck bar, which are not whole multiples: that is what makes it steel. */
+const PARTIALS = [
+    [1, 1, 0.5],
+    [2.76, 0.4, 0.22],
+    [5.4, 0.18, 0.09],
+] as const
 
 const layer = (audio: AudioContext, noise: AudioBuffer, out: GainNode, type: BiquadFilterType): Layer => {
     const source = audio.createBufferSource()
@@ -82,6 +91,23 @@ export const createSound = (): Sound => {
             tone.connect(gain).connect(master)
             tone.start(now)
             tone.stop(now + 0.6)
+        },
+        strike(hz, loud) {
+            if (context === null || master === null) {
+                return
+            }
+            const now = context.currentTime
+            for (const [partial, share, seconds] of PARTIALS) {
+                const tone = context.createOscillator()
+                const gain = context.createGain()
+                tone.frequency.value = hz * partial
+                gain.gain.setValueAtTime(0.0001, now)
+                gain.gain.exponentialRampToValueAtTime(0.26 * loud * share, now + 0.004)
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + seconds)
+                tone.connect(gain).connect(master)
+                tone.start(now)
+                tone.stop(now + seconds)
+            }
         },
         toggle() {
             muted = !muted
