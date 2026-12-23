@@ -1,11 +1,12 @@
 # Sparks: do collectibles make surfing better, or only busier?
 
 An experiment from December 2026. A pickup here is a **spark**: a white-hot point in a thin ring of lit steel, not a
-coin. It has three uses, each a mode in the menu beside the timed game, which is the default and has not changed.
+coin. A dare is the same point in a rose diamond. It has three uses, each a mode in the menu beside the timed game, which is the default and has not changed.
 
-**The short answer:** both. A trail on the line teaches _where to be_ better than the rings do, and is dull once you
+**The short answer:** both. A trail on the line shows _where to be_ better than the rings do, and is dull once you
 know. A few lights off the line were the viewers' favourite and cost real time. All of this comes from bots and from
-agents who looked at pictures. No person has played it, so all three stay in the menu until someone has.
+agents who looked at pictures. No person has played it. So the verdicts below are advice, and all three modes stay in
+the menu until someone has.
 
 | Use       | What it says                       | Verdict                                                                |
 | --------- | ---------------------------------- | ---------------------------------------------------------------------- |
@@ -18,10 +19,11 @@ agents who looked at pictures. No person has played it, so all three stay in the
 - `src/core/sparks.ts` lays the sparks out from the course's own line. The layout depends on the course and the use
   alone, and what a run takes depends only on where it went. So the inputs replay both, and nothing changes the
   physics: a scripted hand finished First Light in 19.52 s in all four modes.
-- **Reach** is 90 units around the middle of the body, swept along every step, so speed never skips a spark. A dare has
+- **Reach** is 90 units around the body, swept along every step, so speed never skips a spark. A dare has
   60, or the safe line would sweep it up.
 - **A fall** gives back the sparks of its ramp and ends the chain.
-- **Guide and Flow** share one trail, a spark about every 0.4 seconds. It hangs 25 units downhill of the line, because
+- **Guide and Flow** share one trail, a spark about every 0.4 seconds, and never closer than 260 units.
+  It hangs 25 units downhill of the line, because
   whoever only chases it errs toward the ridge, and rises in the gaps to where runs really fly.
 - **Records** are kept apart from the timed game's, per use, course and settings. Guide and Dare count sparks, Flow the
   longest chain, and time settles a tie. The key has a layout version in it: raise it when sparks move.
@@ -33,7 +35,7 @@ agents who looked at pictures. No person has played it, so all three stay in the
 ![The trail on the first ramp](../shots/sparks-guide.jpg)
 
 **Someone who knows nothing** is a bot made for this question. It looks at the nearest glowing thing and holds the key
-on that side. Without a trail, the nearest glowing things are the rings.
+on that side. Without a trail, the nearest glowing things are the rings. Easy has 200 runs a row, Source 100:
 
 | Knows nothing       | Looks at | Clean | Finished | Falls per run |
 | ------------------- | -------- | ----- | -------- | ------------- |
@@ -46,12 +48,14 @@ on that side. Without a trail, the nearest glowing things are the rings.
 | Long Water, Source  | rings    | 0%    | 0%       | 87.46         |
 | Long Water, Source  | sparks   | 0%    | 100%     | 15.75         |
 
-That is the best result of the experiment: on First Light a trail alone carries a player who has read nothing. On Long
-Water it gets them to the end, though not without falls.
+That is the best result of the experiment: on First Light the trail alone leads this bot through. On Long Water it gets
+to the end, though not without falls. The bot is built to steer toward lights, so this says that the trail is a good
+thing to follow. It does not say that people will follow it, or learn from it.
 
-**Players who can surf already** gain nothing by aiming at the sparks as badly as they aim at the ramp. They gain if the
-sparks show them the line better. How much better is a guess, so the table has three. Mouse, Easy, 200 runs, clean
-runs and falls per run:
+**Players who can surf already** get no more clean runs by aiming at the sparks as badly as they aim at the ramp, though
+the beginner falls a little less on Long Water and is 7 seconds faster there. They gain if the sparks show them the line
+better. How much better is a guess, so the table has three. On First Light following the trail costs the expert 1.4
+seconds and the regular 0.7. Mouse, Easy, 200 runs, clean runs and falls per run:
 
 | Player   | Course      | Aims at the ramp | At sparks, as badly | Half as badly | A quarter  |
 | -------- | ----------- | ---------------- | ------------------- | ------------- | ---------- |
@@ -62,8 +66,8 @@ runs and falls per run:
 | Regular  | Long Water  | 73%, 0.73        | 66%, 0.72           | 87%, 0.17     | 85%, 0.17  |
 | Expert   | Long Water  | 100%, 0.00       | 99%, 0.01           | 100%, 0.00    | 100%, 0.00 |
 
-**With thumbs** the misjudgment stays the same. Chasing hurt a beginner with two thumbs and changed little for one thumb
-(Easy, 60 runs, so a difference under about 15 points may be chance; clean runs):
+**With thumbs** the misjudgment stays the same, and the picture is mixed. With 60 runs a difference under about 18 points
+may be chance, and the two largest here, one each way, are 18. Easy, clean runs:
 
 | Player   | Course      | Two thumbs | Two, chasing | One thumb | One, chasing |
 | -------- | ----------- | ---------- | ------------ | --------- | ------------ |
@@ -81,10 +85,10 @@ runs and falls per run:
 
 ## Dare: what does one cost, and would an expert take it?
 
-![A dare high on the ridge, and what it costs in speed](../shots/sparks-dare.jpg)
+![A dare high on the ridge](../shots/sparks-dare.jpg)
 
 A dare hangs high on a ramp near the ridge, or high across a gap. Expert, Easy, 200 runs a row. "Falls" is the share of
-runs that fall on that ramp or the next, going for it and on the safe line:
+runs that fall on that ramp or the next, going for it and on the safe line. In the "all" rows it is the whole run:
 
 | Course      | Dare         | Gets it | Falls: going / safe | Seconds more |
 | ----------- | ------------ | ------- | ------------------- | ------------ |
@@ -101,9 +105,13 @@ runs that fall on that ramp or the next, going for it and on the safe line:
 | Long Water  | last (high)  | 92%     | 0% / 0%             | 0.06         |
 | Long Water  | all          | 98%     | 2% / 0%             | 4.29         |
 
-**Would an expert take it? In this mode yes, all of them:** they get nearly every one, almost never fall, and pay 2.7 s
-on First Light and 4.3 s on Long Water. **In the timed game no, not one:** each costs time and gives nothing. For an
-expert on Easy a dare is a price and not a risk. The risk is the regular's:
+**Would an expert take it? In this mode yes, all of them:** with a mouse they get nearly every one, almost never fall,
+and pay 2.7 s on First Light and 4.3 s on Long Water. **In the timed game no:** the dares give nothing back. The late
+ones, `answer` and `last`, cost next to nothing, so they are hardly dares. Taking all of them costs more than the sum
+of each, probably because speed lost on one ramp is missing on the next.
+
+For an expert on Easy a dare is a price and not a risk. The risk is the beginner's on First Light and the regular's on
+Long Water:
 
 | Course      | Player   | Gets | Runs that fall: all dares / safe | Seconds more |
 | ----------- | -------- | ---- | -------------------------------- | ------------ |
@@ -114,12 +122,37 @@ expert on Easy a dare is a price and not a risk. The risk is the regular's:
 | Long Water  | Regular  | 86%  | 70% / 28%                        | 7.41         |
 | Long Water  | Expert   | 98%  | 2% / 0%                          | 4.29         |
 
-- **On Source a dare is a real risk for the expert too** (100 runs): `fly` makes 18% fall against 1% on the safe line.
-  All of them cost 0.9 s and 17% against 3% on First Light, and 1.7 s and 27% against 24% on Long Water.
+- **On Source one dare is a risk for the expert too:** `fly` makes 18% fall, against 1% on the safe line (100 runs). For
+  the others the difference is small enough to be chance.
 - **Read the seconds next to the falls.** They are the middle of what the detour cost, seed by seed. A fall that fewer
   than half the runs have does not show in them.
-- **With two thumbs the hard ones are out of a beginner's reach:** `fly` 5% and `bend` 0% (60 runs).
-- **On very narrow ramps** (width 0.6 in the menu) the ridge is close to the line, and dares come nearly free.
+- **On very narrow ramps** (width 0.6 in the menu) dares break. The safe line collects most of them, and going for them
+  makes three quarters of the expert's runs fall on First Light.
+
+### With thumbs
+
+The help that steadies a thumb makes the view heavy around the safe line, and that held every thumb back from the dares:
+an expert with two thumbs got 0% of `bend`, `fly`, `lean` and `hook`. In Dare the help now steadies around the line
+through the dares. It still never aims, and a thumb that only wiggles still gets nowhere. How often each is taken (60
+runs with thumbs, 200 with the mouse):
+
+| Expert, Easy | Dare         | Mouse | Two thumbs | One thumb | Two thumbs, not trying |
+| ------------ | ------------ | ----- | ---------- | --------- | ---------------------- |
+| First Light  | hold (high)  | 100%  | 100%       | 100%      | 0%                     |
+| First Light  | swap (gap)   | 100%  | 100%       | 100%      | 0%                     |
+| First Light  | bend (gap)   | 100%  | 35%        | 20%       | 0%                     |
+| First Light  | fly (high)   | 100%  | 7%         | 8%        | 0%                     |
+| Long Water   | slip (high)  | 100%  | 100%       | 100%      | 0%                     |
+| Long Water   | lean (gap)   | 100%  | 92%        | 83%       | 0%                     |
+| Long Water   | hook (gap)   | 100%  | 50%        | 17%       | 0%                     |
+| Long Water   | climb (high) | 97%   | 93%        | 97%       | 0%                     |
+| Long Water   | answer (gap) | 88%   | 18%        | 8%        | 90%                    |
+| Long Water   | last (high)  | 92%   | 70%        | 88%       | 5%                     |
+
+- **`fly`, `bend` and `hook` are still too hard for a thumb,** or for this thumb bot, which rides lower than the mouse.
+- **`answer` is no dare on a phone:** two thumbs pass through it on the safe line, and miss it more when they try.
+- Taking the help away reached every dare, and cost a beginner most clean runs: 23% on First Light, from 75% (40 runs).
+- A real thumb has to say which of these is the bot's fault. That is the first thing to try on a phone.
 
 ## Flow: how long do chains get?
 
@@ -137,11 +170,12 @@ Easy, mouse, 200 runs. First Light has 51 sparks and Long Water 107:
 | Long Water  | Expert   | 57                        | 107     | 79%                       |
 
 First Light is too easy for a chain: an expert gets it whole in 84% of runs without trying. Long Water is about right.
-On Source an expert who chases gets all of First Light in 90% of runs and all of Long Water in 12%.
+On Source an expert who chases gets all of First Light in 90% of runs and all of Long Water in 12% (100 runs).
 
 ## The variant with a speed gift
 
-Not in the game. `--gift 40` hands over 40 units a second with each spark, in the measuring tool only:
+Not in the game. `--gift 40` hands over 40 units a second with each spark, in the measuring tool only.
+100 runs with the gift, 200 without:
 
 | All dares, Easy | Player   | Seconds more | With the gift | Runs that fall | With the gift |
 | --------------- | -------- | ------------ | ------------- | -------------- | ------------- |
@@ -152,8 +186,8 @@ Not in the game. `--gift 40` hands over 40 units a second with each spark, in th
 | Long Water      | Regular  | 7.41         | 5.66          | 70%            | 59%           |
 | Long Water      | Expert   | 4.29         | 2.86          | 2%             | 0%            |
 
-- **A dare never pays for itself,** not even with the gift, so nobody would take one for speed. It only blurs the price,
-  which is what made dares interesting to look at.
+- **The dares together still do not pay,** so nobody would take them for speed. The gift only blurs the price, and the
+  price is what the viewers liked about them.
 - **On the trail even 5 units a second each is too much** (60 runs). The expert is 3.6 seconds faster on Long Water, and
   flies past where the trail hangs: the longest chain falls from 107 to 80, and nobody gets it whole.
 - The beginner's seconds on Long Water jump about, because every run falls. Read nothing into them.
@@ -171,8 +205,8 @@ Three agents who knew nothing of the game looked at frames of short runs and sai
 - **Guide** is good for learning and dull after. A counter with "/ 51" reads as a chore.
 - **Gold on gold.** The sparks share their color with the chevrons and the gates.
 
-Changed because of them: a beam over each dare, which was a speck from afar; pink for dares; no total while you
-play; and a break that shows, with falling embers, dark edges and a red counter. The third saw it before the last two of
+Changed because of them: a beam over each dare, which was a speck from afar; pink for dares; no total on the trail
+while you play; and a break that shows, with falling embers, dark edges and a red counter. The third saw it before the last two of
 those and still found it easy to miss.
 
 ## Tried and dropped
@@ -208,9 +242,13 @@ those and still found it easy to miss.
 
 ## Commands
 
+The weaving trail, the other trail heights, the low dares and the dares on `pour` and `wheel` were local changes to
+`src/core/sparks.ts` that are not kept, so their numbers cannot be made again with these commands.
+
 ```sh
 node tools/measure-sparks.ts guide --runs 200
-node tools/measure-sparks.ts dare --course long-water --skill expert --preset source
+node tools/measure-sparks.ts dare --course long-water --skill expert --preset source --runs 100
+node tools/measure-sparks.ts dare --hand two --runs 60
 node tools/measure-sparks.ts guide --hand two --runs 60
 node tools/measure-sparks.ts flow --gift 5 --runs 60
 node tools/film.ts /tmp/film "course=first-light&sparks=dare&bot=expert" --from 5 --to 9 --fps 30
