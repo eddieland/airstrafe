@@ -85,6 +85,8 @@ const TURNING = 2
 export interface ThumbOptions {
     screen: Screen
     oneThumb: boolean
+    /** What the player has in mind of the run, when that is not the course's own line. The game's help stays the same. */
+    mindful?: (run: Run) => Run
 }
 
 /** A small iPhone held sideways: the least room to play in. */
@@ -94,7 +96,7 @@ export const createThumbBot = (
     settings: Settings,
     skill: SkillId,
     seed: number,
-    { screen, oneThumb }: ThumbOptions = { screen: SMALL_PHONE, oneThumb: false },
+    { screen, oneThumb, mindful = (run) => run }: ThumbOptions = { screen: SMALL_PHONE, oneThumb: false },
 ): ((run: Run) => Input) => {
     const thumb: Thumb = THUMBS[skill]
     const skiing = settings.ski !== null
@@ -193,7 +195,7 @@ export const createThumbBot = (
         if (run.placed !== null || run.tick === 0) {
             yaw = ((run.placed ?? 0) / 65_536) * 2 * Math.PI
         }
-        const { goal, keys } = mind(run)
+        const { goal, keys } = mind(mindful(run))
         nowMs += wallMs
         frameMs += wallMs
         while (frameMs >= FRAME_MS) {

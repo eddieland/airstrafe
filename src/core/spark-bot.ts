@@ -36,8 +36,8 @@ export const lineThrough = (course: Course, sparks: readonly Spark[]): LinePoint
         return { ...point, at }
     })
 
-/** Any bot, following the sparks and not the course's own line. It sees the run it plays, with one thing changed. */
-export const chase = (bot: (run: Run) => Input, sparks: readonly Spark[]): ((run: Run) => Input) => {
+/** The run it is given, with one thing changed: the course's line goes through the sparks. */
+export const throughSparks = (sparks: readonly Spark[]): ((run: Run) => Run) => {
     let real: Run | null = null
     let seen: Run | null = null
     return (run) => {
@@ -46,8 +46,14 @@ export const chase = (bot: (run: Run) => Input, sparks: readonly Spark[]): ((run
             const course: Course = { ...run.course, line: lineThrough(run.course, sparks) }
             seen = Object.create(run, { course: { value: course } }) as Run
         }
-        return bot(seen)
+        return seen
     }
+}
+
+/** Any bot, following the sparks and not the course's own line. */
+export const chase = (bot: (run: Run) => Input, sparks: readonly Spark[]): ((run: Run) => Input) => {
+    const see = throughSparks(sparks)
+    return (run) => bot(see(run))
 }
 
 const NOVICE_LATE_S = 0.29

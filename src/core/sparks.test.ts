@@ -134,15 +134,13 @@ test('the trail hangs where an expert goes, on every preset', () => {
     }
 })
 
-test('every dare can be taken, and the safe line on Easy does not pass through any', () => {
+test('an expert who tries gets most dares, and the safe line on Easy does not pass through any', () => {
     for (const id of IDS) {
-        const runs = Array.from({ length: 4 }, (_, seed) => play(id, 'easy', 'dare', chaser('expert', seed + 1)))
+        const runs = Array.from({ length: 12 }, (_, seed) => play(id, 'easy', 'dare', chaser('expert', seed + 1)))
         const { sparks } = runs[0] ?? { sparks: [] }
         for (const [i, spark] of sparks.entries()) {
-            assert.ok(
-                runs.some(({ haul }) => haul.taken[i]),
-                `${id}, dare ${i}, section ${spark.section}`,
-            )
+            const got = runs.filter(({ haul }) => haul.taken[i]).length
+            assert.ok(got >= 7, `${id}, section ${spark.section}: only ${got} of 12 got the dare`)
         }
         // Now and then one, by a wobble. More would be a dare that lies on the way.
         const safe = Array.from({ length: 20 }, (_, seed) =>

@@ -44,6 +44,8 @@ const LEAD_OUT = 200
  */
 const FLIGHT_RISE = 105
 const LANDING = 550
+/** Going high for a dare costs speed, so the arc after it is this much lower than the usual one. */
+const DARE_ARC_BELOW = 55
 
 /**
  * The trail hangs a little below the line. Someone who only chases it errs toward the ridge, and over the ridge is the
@@ -189,7 +191,7 @@ const DARES: Record<string, readonly Dare[]> = {
         { ramp: 'lean', kind: 'gap', along: 0.5, across: 0.14 },
         { ramp: 'hook', kind: 'gap', along: 0.5, across: 0.14 },
         { ramp: 'climb', kind: 'high', along: 0.55, across: 0.1 },
-        { ramp: 'answer', kind: 'gap', along: 0.5, across: 0.14 },
+        { ramp: 'answer', kind: 'gap', along: 0.5, across: 0.2 },
         { ramp: 'last', kind: 'high', along: 0.5, across: 0.1 },
     ],
 }
@@ -200,7 +202,11 @@ const hangDare = (course: Course, dare: Dare): Spark | null => {
     const { half, inset } = faceOf(course, section)
     const next = course.sections[section + 1]?.s ?? course.length
     const s = dare.kind === 'gap' ? end + (next - end) * dare.along : start + (end - start) * dare.along
-    return section === -1 ? null : hang(course, s, dare.across * half - inset, dare.kind)
+    const spark = section === -1 ? null : hang(course, s, dare.across * half - inset, dare.kind)
+    if (spark !== null && dare.kind === 'gap') {
+        spark.at.y -= DARE_ARC_BELOW
+    }
+    return spark
 }
 
 export const laySparks = (course: Course, use: SparkUse): Spark[] => {

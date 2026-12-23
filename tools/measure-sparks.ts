@@ -12,7 +12,7 @@ import { createRun, createRunner } from '../src/core/run.ts'
 import type { Run } from '../src/core/run.ts'
 import { clonePreset, steppingOf } from '../src/core/settings.ts'
 import type { PresetId, Settings } from '../src/core/settings.ts'
-import { chase, createNovice } from '../src/core/spark-bot.ts'
+import { chase, createNovice, throughSparks } from '../src/core/spark-bot.ts'
 import { collect, createHaul, laySparks } from '../src/core/sparks.ts'
 import type { Haul, Spark, SparkUse } from '../src/core/sparks.ts'
 import { createThumbBot, SMALL_PHONE } from '../src/input/thumb-bot.ts'
@@ -93,7 +93,10 @@ const sums = (played: readonly Played[], sparks: readonly Spark[]): (string | nu
  */
 const fellNear = ({ run }: Played, section: number): boolean =>
     (run.fallsBySection[section] ?? 0) + (run.fallsBySection[section + 1] ?? 0) > 0
-/** Seed by seed, and only where both runs got through: the middle of what the detour cost, falls included. */
+/**
+ * Seed by seed, and only where both runs got through: the middle of what the detour cost. A fall that fewer than half
+ * the runs have does not show in it, so read it next to the share that falls.
+ */
 const costNear = (tried: readonly Played[], safe: readonly Played[], section: number): number => {
     const through = ({ reached }: Played): number =>
         (reached[Math.min(section + 2, reached.length - 1)] ?? NaN) - (reached[section] ?? NaN)
@@ -117,18 +120,19 @@ for (const id of COURSES.filter((one) => only === '' || one === only)) {
     const course = makeCourse(id, settings)
     const sparks = laySparks(course, use)
     process.stdout.write(`\n${id}, ${preset}, ${use}: ${sparks.length} sparks, ${RUNS} runs a row\n\n`)
-    const hold = (skill: SkillId, misjudge: number, seed: number): ((run: Run) => Input) => {
+    const hold = (skill: SkillId, misjudge: number, seed: number, through: readonly Spark[]): ((run: Run) => Input) => {
         if (hand !== 'mouse') {
-            return createThumbBot(settings, skill, seed, { screen: SMALL_PHONE, oneThumb: hand === 'one' })
+            // Only the player goes for the sparks. The game's help for a thumb knows nothing of them.
+            const options = { screen: SMALL_PHONE, oneThumb: hand === 'one' }
+            const mindful = through.length === 0 ? undefined : throughSparks(through)
+            return createThumbBot(settings, skill, seed, mindful === undefined ? options : { ...options, mindful })
         }
         const { misjudgeUnits, ...rest } = SKILLS[skill]
-        return createBot({ ...rest, misjudgeUnits: misjudgeUnits * misjudge }, seed)
+        const bot = createBot({ ...rest, misjudgeUnits: misjudgeUnits * misjudge }, seed)
+        return through.length === 0 ? bot : chase(bot, through)
     }
     const send = (skill: SkillId, misjudge: number, through: readonly Spark[]): Played[] =>
-        seeds.map((seed) => {
-            const bot = hold(skill, misjudge, seed)
-            return play(course, settings, sparks, through.length === 0 ? bot : chase(bot, through))
-        })
+        seeds.map((seed) => play(course, settings, sparks, hold(skill, misjudge, seed, through)))
     if (use === 'guide') {
         row('Player', 'Steers by', 'Clean', 'Finished', 'Falls', 'Median s', 'Taken')
         row(...Array.from({ length: 7 }, () => '---'))
