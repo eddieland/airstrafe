@@ -67,7 +67,12 @@ const WOBBLE_FADE_S = 0.35
 const FORWARD_HABIT_MS = 260
 
 /** The point on the line a distance ahead of where the bot thinks it is. */
-const pointAhead = (line: readonly LinePoint[], from: number, at: Vec3, distance: number): { x: number; z: number } => {
+export const pointAhead = (
+    line: readonly LinePoint[],
+    from: number,
+    at: Vec3,
+    distance: number,
+): { x: number; z: number } => {
     let left = distance
     let { x, z } = at
     for (let i = from + 1; i < line.length; i += 1) {
@@ -98,12 +103,22 @@ const pointAhead = (line: readonly LinePoint[], from: number, at: Vec3, distance
         : { x: last.at.x - Math.sin(last.heading) * left, z: last.at.z - Math.cos(last.heading) * left }
 }
 
-export const createBot = (skill: Skill, seed: number): ((run: Run) => Input) => {
+/** What a player means to do, before any hand has done it. */
+export interface Intent {
+    /** Where to look, in radians. Null when there is nothing to aim at. */
+    goal: number | null
+    keys: number
+    /** The wobble of the aim at this moment, in degrees. It is already in the goal. */
+    wobble: number
+}
+
+/** The surfer's eyes and head: what it sees, how late, and what it wants. A hand turns that into input. */
+export const createSurfer = (
+    skill: Pick<Skill, 'reactionMs' | 'wobbleDeg' | 'misjudgeUnits' | 'keyDelayMs' | 'forwardHabit'>,
+    seed: number,
+): ((run: Run) => Intent) => {
     const random = createRandom(seed)
-    const input: Input = { yaw: 0, keys: 0 }
     const seen: Glimpse[] = []
-    let view = 0
-    let turning = 0
     let wobble = 0
     let misjudged = 0
     let section = -1
@@ -119,8 +134,6 @@ export const createBot = (skill: Skill, seed: number): ((run: Run) => Input) => 
         const { line } = run.course
         const delaySteps = Math.max(1, Math.round(skill.reactionMs / wallMs))
         if (run.placed !== null || run.tick === 0) {
-            view = ((run.placed ?? 0) / 65_536) * 2 * Math.PI
-            turning = 0
             seen.length = 0
             writeAt = 0
         }
@@ -140,7 +153,7 @@ export const createBot = (skill: Skill, seed: number): ((run: Run) => Input) => 
         const beside = line[run.lineIndex]
         const next = line[run.lineIndex + 1]
         if (beside === undefined || next === undefined) {
-            return input
+            return { goal: null, keys: 0, wobble }
         }
         if (section !== beside.section) {
             ;({ section } = beside)
@@ -152,10 +165,7 @@ export const createBot = (skill: Skill, seed: number): ((run: Run) => Input) => 
 
         const speed = Math.hypot(vx, vz)
         if (run.phase === 'ready') {
-            view += wobble * 0.002
-            input.yaw = stepsFromRadians(view)
-            input.keys = FORWARD
-            return input
+            return { goal: null, keys: FORWARD, wobble }
         }
 
         // Aim at a point on the line ahead, off by however much this ramp was misjudged.
@@ -189,14 +199,37 @@ export const createBot = (skill: Skill, seed: number): ((run: Run) => Input) => 
         // Look where the path should go; the push settles the path a hair to the key's side of the view.
         const lead = Math.asin(clamp(30 / Math.max(speed, 60), 0, 1)) * (wantedKey === LEFT ? -1 : 1)
         const goal = wanted + lead * 0.6 + (wobble * Math.PI) / 180
-        const most = (skill.mouseDegPerS * Math.PI) / 180
-        const rate = clamp(angleBetween(view, goal) * 9, -most, most)
-        turning += (rate - turning) * Math.min(1, dt * 25)
-        view += turning * dt
-
         forwardMs = Math.max(0, forwardMs - wallMs)
+        return { goal, keys: key + (forwardMs > 0 && onRamp ? FORWARD : 0), wobble }
+    }
+}
+
+/** The surfer with a mouse and keys. */
+export const createBot = (skill: Skill, seed: number): ((run: Run) => Input) => {
+    const surfer = createSurfer(skill, seed)
+    const input: Input = { yaw: 0, keys: 0 }
+    let view = 0
+    let turning = 0
+
+    return (run) => {
+        const dt = steppingOf(run.settings).wallMs / 1000
+        if (run.placed !== null || run.tick === 0) {
+            view = ((run.placed ?? 0) / 65_536) * 2 * Math.PI
+            turning = 0
+        }
+        const { goal, keys, wobble } = surfer(run)
+        if (goal !== null) {
+            const most = (skill.mouseDegPerS * Math.PI) / 180
+            const rate = clamp(angleBetween(view, goal) * 9, -most, most)
+            turning += (rate - turning) * Math.min(1, dt * 25)
+            view += turning * dt
+        } else if (run.phase === 'ready') {
+            view += wobble * 0.002
+        } else {
+            return input
+        }
         input.yaw = stepsFromRadians(view)
-        input.keys = key + (forwardMs > 0 && onRamp ? FORWARD : 0)
+        input.keys = keys
         return input
     }
 }

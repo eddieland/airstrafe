@@ -94,7 +94,7 @@ export const layoutPad = ({ width, height, safe }: Screen, { size, skiing, oneTh
 }
 
 export interface Pad {
-    /** New places for the buttons: the phone turned, or a setting changed. A finger that is down keeps what it holds. */
+    /** The phone turned, or a setting changed. A finger that is down keeps what it holds. */
     setButtons: (buttons: readonly Button[]) => void
     down: (finger: number, x: number, y: number) => void
     move: (finger: number, x: number, y: number) => void
@@ -123,7 +123,7 @@ interface Finger {
 
 /** A thumb is wide and does not look: a touch this many button widths out still counts. */
 const REACH = 1.3
-/** Between two buttons, this much nearer to the other one before it switches, so that a resting thumb never flickers. */
+/** Between two buttons, this much nearer to the other one before it switches: a resting thumb must not flicker. */
 const SWITCH = 6
 
 const distance = (button: Button, x: number, y: number): number => Math.hypot(button.x - x, button.y - y)

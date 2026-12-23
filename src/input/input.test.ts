@@ -177,7 +177,7 @@ const thumbs = (oneThumb: boolean): Run => {
         const side = course.line.slice(run.lineIndex).find((point) => point.side !== 0)?.side ?? 1
         const held = { keys: oneThumb ? 0 : side === 1 ? LEFT : RIGHT, touching: i < 10 }
         const yaw = Math.round((((beside?.heading ?? 0) - (side * 2 * Math.PI) / 180) / (2 * Math.PI)) * 65_536)
-        step(run, { yaw: (yaw + 65_536) % 65_536, keys: hands.keysFor(run, held, oneThumb) })
+        step(run, { yaw: (yaw + 65_536) % 65_536, keys: hands.keysFor(run, held, oneThumb, 0) })
     }
     return run
 }
@@ -207,13 +207,13 @@ test('on the far face the game holds the other key, and on the crest of a ramp i
     run.mover.onRamp = true
     run.mover.rampPiece = course.brushes[1] ?? null
     run.mover.rampNormal = { x: 0.8, y: 0.6, z: 0 }
-    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), LEFT)
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true, 0), LEFT)
     run.mover.rampNormal = { x: -0.8, y: 0.6, z: 0 }
-    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), RIGHT)
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true, 0), RIGHT)
     run.mover.onRamp = false
     run.mover.onGround = true
-    assert.equal(hands.keysFor(run, { keys: LEFT, touching: true }, false), LEFT)
-    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), LEFT)
+    assert.equal(hands.keysFor(run, { keys: LEFT, touching: true }, false, 0), LEFT)
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true, 0), LEFT)
 })
 
 test('after a fall back to the start, nothing moves until a finger is down again', () => {
@@ -221,26 +221,29 @@ test('after a fall back to the start, nothing moves until a finger is down again
     const run = createRun(makeCourse('first-light', settings), settings)
     const hands = createHands()
     run.placed = null
-    assert.equal(hands.keysFor(run, { keys: 0, touching: true }, true), FORWARD)
-    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), FORWARD, 'one tap is enough')
-    assert.equal(hands.keysFor(run, { keys: JUMP, touching: true }, true), FORWARD | JUMP)
+    assert.equal(hands.keysFor(run, { keys: 0, touching: true }, true, 0), FORWARD)
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true, 0), FORWARD, 'one tap is enough')
+    assert.equal(hands.keysFor(run, { keys: JUMP, touching: true }, true, 0), FORWARD | JUMP)
     run.placed = 0
-    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true), 0)
-    assert.equal(hands.keysFor(run, { keys: LEFT, touching: true }, false), FORWARD)
+    assert.equal(hands.keysFor(run, { keys: 0, touching: false }, true, 0), 0)
+    assert.equal(hands.keysFor(run, { keys: LEFT, touching: true }, false, 0), FORWARD)
 })
 
 test('nothing moves before the first touch, and skis go forward while a button is held', () => {
     const settings = clonePreset('easy')
     const run = createRun(makeCourse('first-light', settings), settings)
-    assert.equal(createHands().keysFor(run, { keys: 0, touching: false }, true), 0)
-    assert.equal(createHands().keysFor(run, { keys: 0, touching: true }, false), 0, 'only looking around')
+    assert.equal(createHands().keysFor(run, { keys: 0, touching: false }, true, 0), 0)
+    assert.equal(createHands().keysFor(run, { keys: 0, touching: true }, false, 0), 0, 'only looking around')
     const ski = clonePreset('ski')
     const hills = createRun(makeCourse('open-hills', ski), ski)
-    assert.equal(createHands().keysFor(hills, { keys: SKI, touching: true }, false), SKI | FORWARD)
+    assert.equal(createHands().keysFor(hills, { keys: SKI, touching: true }, false, 0), SKI | FORWARD)
     const hands = createHands()
     hills.phase = 'running'
-    assert.equal(hands.keysFor(hills, { keys: 0, touching: false }, true), 0, 'slid over the line untouched')
-    assert.equal(hands.keysFor(hills, { keys: 0, touching: true }, true), SKI | FORWARD)
+    assert.equal(hands.keysFor(hills, { keys: 0, touching: false }, true, 0), 0, 'slid over the line untouched')
+    assert.equal(hands.keysFor(hills, { keys: 0, touching: true }, true, 0), SKI | FORWARD)
+    hills.mover.velocity.z = -500
+    const leaning = hands.keysFor(hills, { keys: 0, touching: true }, true, 0.3)
+    assert.equal(leaning, SKI | FORWARD | LEFT, 'leans to the look')
     hills.placed = 0
-    assert.equal(hands.keysFor(hills, { keys: 0, touching: false }, true), SKI | FORWARD, 'back at a checkpoint')
+    assert.equal(hands.keysFor(hills, { keys: 0, touching: false }, true, 0), SKI | FORWARD, 'back at a checkpoint')
 })
