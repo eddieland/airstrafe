@@ -40,7 +40,7 @@ const DPAD = { up: 12, left: 14, right: 15 }
 
 /**
  * A real controller, or null. Some Android phones list their fingerprint reader as a gamepad: that has no sticks. And
- * only the standard layout says which axis is a stick: on a wheel or an odd pad, one that rests at -1 would spin the view.
+ * only the standard layout says which axis is a stick: on a wheel, one that rests at -1 would spin the view.
  */
 export const findController = (listed: readonly (Controller | null)[]): Controller | null =>
     listed.find(

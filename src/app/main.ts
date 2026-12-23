@@ -604,6 +604,9 @@ document.addEventListener('mousedown', (event) => {
     if (!playing) {
         return
     }
+    if (hand() === 'keys') {
+        waiting = false
+    }
     if (event.button === 2) {
         keys |= session.settings.ski === null ? 0 : JET
     }

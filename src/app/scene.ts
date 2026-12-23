@@ -374,7 +374,11 @@ export const createView = async (canvas: HTMLCanvasElement, forceWebGL: boolean)
         camera.updateProjectionMatrix()
     }
     resize()
-    new ResizeObserver(resize).observe(canvas)
+    // It tells after the frame is drawn, and a canvas is blank from its resize to its next frame. So wait for that one.
+    let resized = false
+    new ResizeObserver(() => {
+        resized = true
+    }).observe(canvas)
 
     return {
         renderer,
@@ -386,10 +390,14 @@ export const createView = async (canvas: HTMLCanvasElement, forceWebGL: boolean)
             const share = pace.frame(elapsedMs)
             if (share !== null && share !== sharpness) {
                 sharpness = share
-                resize()
+                resized = true
             }
         },
         draw(frame) {
+            if (resized) {
+                resized = false
+                resize()
+            }
             camera.position.set(frame.eye.x, frame.eye.y, frame.eye.z)
             camera.rotation.set(frame.pitch, frame.yaw, frame.roll)
             camera.fov = verticalFov(frame.fovDeg, camera.aspect, small)

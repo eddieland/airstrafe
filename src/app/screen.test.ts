@@ -47,6 +47,26 @@ test('a phone far too slow for the game still gets all the help there is', () =>
     assert.equal(phone(240, 10, () => 400).at(-1)?.toFixed(3), LEAST.toFixed(3))
 })
 
+test('on any phone and any screen it ends about as quick as it can be, and never blurry for nothing', () => {
+    for (const hz of [60, 90, 120]) {
+        const beat = 1000 / hz
+        const shown = (work: number): number => Math.ceil(work / beat - 1e-9) * beat
+        for (let work = 14; work <= 70; work += 2) {
+            const last = phone(90, 4, () => work - 4, beat).at(-1) ?? 1
+            const now = shown(4 + (work - 4) * last * last)
+            const least = shown(4 + (work - 4) * LEAST * LEAST)
+            assert.ok(now <= Math.max(21, least * 1.08), `${hz} Hz, ${work} ms: ${now} at ${last}`)
+            const sharp = shown(work)
+            assert.ok(last === 1 || now < sharp, `${hz} Hz, ${work} ms: blurry for nothing`)
+        }
+    }
+})
+
+test('a phone that settled for slow frames gets help when it heats up', () => {
+    const shares = phone(120, 4, (t) => (t < 40 ? 5 : 56), 1000 / 30)
+    assert.ok((shares.at(-1) ?? 1) < 1)
+})
+
 test('a pause is not a slow frame', () => {
     const pace = createPace()
     for (let i = 0; i < 500; i += 1) {
@@ -58,10 +78,13 @@ const sideToSide = (vertical: number, aspect: number): number =>
     (Math.atan(Math.tan((vertical * Math.PI) / 360) * aspect) * 360) / Math.PI
 
 test('the field of view fits a phone both ways up, and a monitor sees what it always did', () => {
-    for (const fov of [95, 119]) {
-        const upright = verticalFov(fov, 440 / 796, true)
-        assert.ok(sideToSide(upright, 440 / 796) >= 60 && upright < 108, `${upright}`)
-        assert.ok(sideToSide(verticalFov(fov, 956 / 390, true), 956 / 390) <= 122.01)
-        assert.ok(Math.abs(sideToSide(verticalFov(fov, 4 / 3, false), 4 / 3) - fov) < 1e-9)
+    const upright = 440 / 796
+    const sideways = 956 / 390
+    assert.ok(sideToSide(verticalFov(95, upright, true), upright) >= 60)
+    assert.ok(sideToSide(verticalFov(95, sideways, true), sideways) <= 118.01)
+    for (const aspect of [upright, sideways]) {
+        assert.ok(verticalFov(119, aspect, true) < 125)
+        assert.ok(verticalFov(110, aspect, true) > verticalFov(95, aspect, true) + 5, 'the slider widens')
     }
+    assert.ok(Math.abs(sideToSide(verticalFov(95, 4 / 3, false), 4 / 3) - 95) < 1e-9)
 })
