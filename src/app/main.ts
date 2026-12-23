@@ -313,6 +313,10 @@ const readHands = (elapsedMs: number): void => {
 }
 
 const act = (action: 'restart' | 'menu' | 'confirm' | 'checkpoint'): void => {
+    // The message of the day is open over the menu: a controller's button must not start a run under it.
+    if (document.querySelector('dialog[open]') !== null) {
+        return
+    }
     if (!playing) {
         if (action === 'confirm' || action === 'menu') {
             if (canResume()) {
