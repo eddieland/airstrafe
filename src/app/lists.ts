@@ -30,7 +30,7 @@ export interface Mode {
 /** In the sheet behind the line above Play. */
 export const MODES: Mode[] = [
     { id: null, name: 'Race', about: 'A ghost to beat, and the clock.' },
-    { id: 'dare', name: 'Dare', about: 'Fetch lights off the safe line.' },
+    { id: 'dare', name: 'Dare', about: 'Fetch lights that cost you time.' },
     { id: 'flow', name: 'Flow', about: 'Follow the lights. Miss none.' },
 ]
 

@@ -51,9 +51,15 @@ export interface TouchChoices {
 
 const TOUCH_KEY = 'airstrafe/touch/1'
 
-/** Somebody who surfed here before one thumb was what a phone starts with. */
-const knowsTwoThumbs = (): boolean =>
-    /[1-9]/u.test(JSON.stringify(Reflect.get(JSON.parse(localStorage.getItem(WORLD_KEY) ?? '{}'), 'runs') ?? ''))
+/** Somebody who has made a run of a few seconds here, whatever else is kept. */
+export const hasSurfed = (): boolean => {
+    try {
+        const world: unknown = JSON.parse(localStorage.getItem(WORLD_KEY) ?? 'null')
+        return typeof world === 'object' && world !== null && /[1-9]/u.test(JSON.stringify(Reflect.get(world, 'runs') ?? ''))
+    } catch {
+        return false
+    }
+}
 
 export const loadTouch = (): TouchChoices => {
     // One thumb: the first tap already surfs, and beginners stay on the ramp more often (README, "Thumbs").
@@ -61,7 +67,8 @@ export const loadTouch = (): TouchChoices => {
     try {
         const saved: unknown = JSON.parse(localStorage.getItem(TOUCH_KEY) ?? 'null')
         if (typeof saved !== 'object' || saved === null) {
-            choices.oneThumb = !knowsTwoThumbs()
+            // Who surfed here before one thumb was what a phone starts with knows two.
+            choices.oneThumb = !hasSurfed()
             // Kept now: after the first run nobody could tell any more.
             saveTouch(choices)
             return choices

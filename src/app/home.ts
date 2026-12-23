@@ -11,6 +11,10 @@ export interface HomeActions {
     line: () => string
     play: () => void
     openPlays: () => void
+    openWatch: () => void
+    /** Has never played nor watched: the line over Play offers a run to watch. */
+    isNew: () => boolean
+    watchFirst: () => void
 }
 
 export interface Home {
@@ -30,10 +34,11 @@ const MOST_DOTS = 7
 /** A finger that moved this far sideways is not a tap any more. */
 const DRAG_FROM = 10
 const TURN_FROM = 48
+const EYE = 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6'
 
 /**
- * The first screen. The game itself fills it, and it holds four things: a place, the way to the next one, a line that
- * says what Play plays, and Play. It has a fixed number of parts whatever the game grows to: see the README.
+ * The first screen. The game itself fills it, and it holds five things: a place, the way to the next one, a line that
+ * says what Play plays, Play, and Watch. It has a fixed number of parts whatever the game grows to: see the README.
  */
 export const createHome = (root: HTMLElement, actions: HomeActions): Home => {
     const name = make('h1')
@@ -61,18 +66,24 @@ export const createHome = (root: HTMLElement, actions: HomeActions): Home => {
     const place = make('section', '', 'place')
     place.append(words, pager)
 
-    const line = makeButton('', 'line', actions.openPlays)
-    line.setAttribute('aria-haspopup', 'dialog')
+    const line = makeButton('', 'line', () => (actions.isNew() ? actions.watchFirst() : actions.openPlays()))
     const said = make('span')
     line.append(said)
     line.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>')
     const play = makeButton('Play', 'play', actions.play)
+    const watch = makeButton('Watch', 'watch-door', actions.openWatch)
+    watch.setAttribute('aria-haspopup', 'dialog')
+    watch.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${EYE}"/></svg>`)
+    const both = make('div', '', 'both')
+    both.append(play, watch)
     const start = make('section', '', 'start')
-    start.append(line, play)
+    start.append(line, both)
     root.append(place, start)
 
     const refresh = (): void => {
-        const text = actions.line()
+        const isNew = actions.isNew()
+        const text = isNew ? 'First time? Watch a run first' : actions.line()
+        line.classList.toggle('offer', isNew)
         if (said.textContent !== text) {
             said.textContent = text
         }
@@ -122,13 +133,20 @@ export const createHome = (root: HTMLElement, actions: HomeActions): Home => {
         }
     })
     root.addEventListener('pointerup', (event) => {
+        if (from !== null && event.pointerId !== from.id) {
+            return
+        }
         const x = from === null ? 0 : event.clientX - from.x
         settle()
         if (dragged && Math.abs(x) > TURN_FROM) {
             turn(x < 0 ? 1 : -1)
         }
     })
-    root.addEventListener('pointercancel', settle)
+    root.addEventListener('pointercancel', (event) => {
+        if (event.pointerId === from?.id) {
+            settle()
+        }
+    })
     // The click that ends a swipe is not a press.
     root.addEventListener(
         'click',

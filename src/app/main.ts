@@ -14,8 +14,8 @@ import type { ControllerAction } from '../input/gamepad.ts'
 import type { ButtonId } from '../input/pad.ts'
 import { createHands, DRAG_DEG_PER_PX, DRAG_PITCH_SHARE, helpTurn } from '../input/steer.ts'
 import type { PersonId } from '../ladder/people.ts'
-import { isPreset, loadChoices, modeOf, saveChoices, settingsOf } from './choices.ts'
-import type { Against } from './choices.ts'
+import { isPreset, loadChoices, modeOf, saveChoices, saveMet, settingsOf } from './choices.ts'
+import type { Against, Choices } from './choices.ts'
 import { make, makeIconButton } from './dom.ts'
 import { focused, layerNow, moveFocus, slide } from './focus.ts'
 import { createHome } from './home.ts'
@@ -23,7 +23,7 @@ import { clockText, createHud, THE_BOT } from './hud.ts'
 import { MODES, PLACES } from './lists.ts'
 import { makeNoticeDoor } from './notice.ts'
 import { beatAt, COUNT_IN_MS, createPauseScreen } from './pause.ts'
-import { createPlaySheet, timeOf } from './play-sheet.ts'
+import { createPlaySheet } from './play-sheet.ts'
 import { createRivals } from './rivals.ts'
 import type { RivalRun, Row } from './rivals.ts'
 import { createView } from './scene.ts'
@@ -32,7 +32,11 @@ import { createSound } from './sound.ts'
 import { createSparks, sparkUse } from './sparks.ts'
 import { loadSparkBest } from './spark-store.ts'
 import { boardKey, loadBest, loadTouch, saveBest, saveTouch } from './store.ts'
+import { besideOf, BOT, fastestOf, labelOf, sameOrFastest, surfersOf, timeOf } from './surfers.ts'
+import type { Surfer } from './surfers.ts'
 import { createTouchLayer } from './touch.ts'
+import { createWatchBar } from './watch-bar.ts'
+import { AGAIN } from './words.ts'
 import type { Hand } from './words.ts'
 
 const params = new URLSearchParams(location.search)
@@ -93,9 +97,17 @@ let chased: { id: PersonId; board: string; timeMs: number | null; run: RivalRun 
 const boardNow = (): string => boardKey(choices.course, settingsOf(choices))
 const rowOf = (who: Against): Row | undefined =>
     rivals.rows(choices.course, settingsOf(choices)).find(({ id }) => id === who)
-/** Whose ghost it will be: 'best' is the bot until there is a best. */
-const againstNow = (): Against =>
-    choices.against === 'best' && loadBest(choices.course, settingsOf(choices)) === null ? 'bot' : choices.against
+/**
+ * Whose ghost it will be, and the only place that says so. Somebody without a run here cannot come: then it is the
+ * player's own best, and until there is one the bot.
+ */
+const againstNow = (): Against => {
+    const { against } = choices
+    if (against === 'nobody' || against === 'bot' || (rowOf(against)?.timeMs ?? null) !== null) {
+        return against
+    }
+    return loadBest(choices.course, settingsOf(choices)) === null ? 'bot' : 'best'
+}
 
 const findRival = (settings: Settings): Rival | null => {
     if (sparks.use() !== null) {
@@ -103,13 +115,14 @@ const findRival = (settings: Settings): Rival | null => {
         const own = sparks.best(settings)
         return own === null ? null : { label: 'your best', waits: false, ...own }
     }
-    if (choices.against === 'nobody') {
+    const against = againstNow()
+    if (against === 'nobody') {
         return null
     }
-    if (chased !== null && chased.id === choices.against && chased.board === boardNow()) {
+    if (chased !== null && chased.id === against && chased.board === boardNow()) {
         return { ...chased.run, waits: true }
     }
-    const best = choices.against === 'bot' ? null : loadBest(choices.course, settings)
+    const best = against === 'bot' ? null : loadBest(choices.course, settings)
     if (best !== null) {
         return { label: 'your best', inputs: best.inputs, splitsMs: best.splitsMs, waits: false }
     }
@@ -168,7 +181,7 @@ const skillAsked = botAsked === 'beginner' || botAsked === 'regular' ? botAsked 
 const makeGuide = (): Bot => sparks.steer(makeBot(settingsOf(choices), skillAsked, seedAsked))
 
 /** Plays a run from the board, step by step. */
-const playerOf = ({ inputs }: RivalRun): Bot => {
+const playerOf = ({ inputs }: Pick<RivalRun, 'inputs'>): Bot => {
     const steps: Input[] = []
     for (let i = 0; i + 2 < inputs.length; i += 3) {
         const input = { yaw: inputs[i + 1] ?? 0, keys: inputs[i + 2] ?? 0 }
@@ -179,11 +192,16 @@ const playerOf = ({ inputs }: RivalRun): Bot => {
     return ({ tick }) => steps[tick] ?? { yaw: steps.at(-1)?.yaw ?? 0, keys: 0 }
 }
 let session = makeSession(makeGuide, false)
+/** Who is watched, and what the first screen gets back afterwards. Null while nobody is. */
+let viewing: { who: Against; before: Pick<Choices, 'course' | 'mode'> } | null = null
+/** A course that is only watched is not chosen. */
+const keep = (): void => saveChoices(viewing === null ? choices : { ...choices, ...viewing.before })
 /**
- * Who from the board is being watched. The camera then looks where they go and not where they look: Alien's view jumps
+ * Whose run from the board it is. The camera then looks where they go and not where they look: Alien's view jumps
  * at every step, and nobody could watch that.
  */
 let watched: string | null = null
+let watchedAbout = ''
 
 const LEVEL = -0.12
 const DEGREE = Math.PI / 180
@@ -196,6 +214,9 @@ let sent = 0
 let playing = false
 /** What is left of the count before a run goes on. Nobody can hold the right key the moment a screen goes away. */
 let countInMs = 0
+/** How long a watched run has been over. It starts again by itself. */
+let overMs = 0
+const OVER_SHOWN_MS = 4000
 /** Whether this run has gone on for long enough to count as practice for everybody. */
 let counted = false
 const COUNTS_AFTER_MS = 5000
@@ -214,6 +235,7 @@ const restart = (): void => {
     session.bot = session.makeBot?.() ?? null
     counted = false
     countInMs = 0
+    overMs = 0
     sparks.restart(session.run)
     view.clearGhost()
     hud.clear()
@@ -329,12 +351,12 @@ const tick = (yawNow: number): void => {
                 saveBest({ course: choices.course, settings, timeMs, splitsMs, inputs: [...inputs] })
             }
             // It is the one to beat from the next restart, storage or no storage.
-            if (choices.against === 'best' || !timed) {
+            if (choices.against === 'best' || againstNow() === 'best' || !timed) {
                 session.rival = { label: 'your best', inputs: [...inputs], splitsMs, waits: false }
             }
         }
         const next = timed && session.bot === null ? rivals.next(choices.course, session.settings, run.timeMs) : null
-        hud.finish(run, isBest, hand(), next)
+        hud.finish(run, isBest, viewing === null ? AGAIN[hand()] : '', next)
     }
 }
 
@@ -369,13 +391,15 @@ const readHands = (elapsedMs: number): void => {
     showHand()
 }
 
-const SCREENS = ['home', 'pause', 'corners']
-/** A press on a controller while no run goes on. What is on top gets it: under a dialog nothing may start a run. */
+const SCREENS = ['home', 'pause', 'watch', 'corners']
+/** A press on a controller while nobody plays. What is on top gets it: under a dialog nothing may start a run. */
 const actInMenu = (action: ControllerAction): void => {
     const layer = layerNow(SCREENS.map(element))
     const dialog = layer.find((one) => one instanceof HTMLDialogElement)
     const on = focused(layer)
-    if (action === 'back' || (action === 'menu' && dialog !== undefined)) {
+    if (playing && (action === 'back' || action === 'menu')) {
+        goHome()
+    } else if (action === 'back' || (action === 'menu' && dialog !== undefined)) {
         dialog?.close()
     } else if (action === 'up' || action === 'down') {
         moveFocus(layer, action === 'up' ? -1 : 1)
@@ -388,7 +412,9 @@ const actInMenu = (action: ControllerAction): void => {
         }
     } else if (action === 'confirm' && on !== null) {
         on.click()
-    } else if (dialog === undefined && (action === 'confirm' || action === 'menu')) {
+    } else if (playing && action === 'restart') {
+        restart()
+    } else if (!playing && dialog === undefined && (action === 'confirm' || action === 'menu')) {
         if (pauseScreen.shown()) {
             resume()
         } else {
@@ -400,10 +426,10 @@ const actInMenu = (action: ControllerAction): void => {
 }
 
 const act = (action: ControllerAction): void => {
-    if (!playing) {
+    if (!playing || viewing !== null) {
         actInMenu(action)
     } else if (action === 'restart') {
-        restart()
+        onceMore()
     } else if (action === 'menu') {
         pause()
     } else if (action === 'checkpoint') {
@@ -418,7 +444,7 @@ const showHand = (): void => {
     const now = hand()
     const skiing = session.settings.ski !== null
     const visible = playing || peeking
-    const watching = session.bot !== null && playing
+    const watching = viewing !== null
     const over = session.run.phase === 'finished'
     const state = JSON.stringify([now, skiing, visible, watching, over, choices.touch])
     if (state === shown) {
@@ -429,9 +455,9 @@ const showHand = (): void => {
     shownHand = now
     document.documentElement.dataset['hand'] = now
     const { size, opacity, oneThumb } = choices.touch
-    const buttons = visible && (now === 'touch' || now === 'thumb')
-    element('pad').hidden = !visible || now === 'keys'
-    touch.show(buttons ? { size, opacity, oneThumb, skiing, watching, over } : null)
+    const buttons = visible && !watching && (now === 'touch' || now === 'thumb')
+    element('pad').hidden = !visible || watching || now === 'keys'
+    touch.show(buttons ? { size, opacity, oneThumb, skiing, over } : null)
     if (visible && !buttons) {
         // Another hand plays, and a button nobody sees must not answer. In a pause the fingers keep theirs.
         touch.pad.setButtons([])
@@ -460,6 +486,12 @@ const frame = (elapsedMs: number): void => {
         while (owedMs >= session.wallMs) {
             tick(yaw)
             owedMs -= session.wallMs
+        }
+        if (viewing !== null && session.run.phase === 'finished') {
+            overMs += elapsedMs
+            if (overMs > OVER_SHOWN_MS) {
+                restart()
+            }
         }
     } else if (!home.hidden()) {
         showOff(elapsedMs)
@@ -498,6 +530,7 @@ const frame = (elapsedMs: number): void => {
     const wanted = hud.update(run, {
         keys: countInMs > 0 ? keysHeld(run) : sent,
         watching: session.bot === null ? null : (watched ?? THE_BOT),
+        about: watchedAbout,
         ghost: rival?.label ?? '',
         hand: now,
         goes: hands.goes(),
@@ -550,19 +583,47 @@ const letGo = (): void => {
     touch.pad.release()
 }
 
+type Stage = 'run' | 'pause' | 'home'
+let stageNow: Stage | null = null
+let stageSince = -Infinity
+/** The second press of a double press lands on a screen that has only just come. It was meant for the last one. */
+const SETTLED_MS = 400
+for (const id of ['home', 'corners', 'watch']) {
+    element(id).addEventListener(
+        'click',
+        (event) => {
+            // A key or a controller presses what has the focus, which nobody hits by accident.
+            if (event.detail !== 0 && performance.now() - stageSince < SETTLED_MS) {
+                event.stopPropagation()
+            }
+        },
+        { capture: true },
+    )
+}
 /** One of three is on the screen: the run, the pause screen over it, or the first screen. */
-const showStage = (stage: 'run' | 'pause' | 'home'): void => {
+const showStage = (stage: Stage): void => {
+    if (stage !== stageNow) {
+        // Nothing was pressed before the first one.
+        stageSince = stageNow === null ? -Infinity : performance.now()
+        stageNow = stage
+    }
     playing = stage === 'run'
     if (stage === 'home') {
         letGo()
     }
     element('corners').hidden = stage === 'run'
     home.show(stage === 'home')
+    watchBar.show(stage === 'run' && viewing !== null)
     pauseScreen.show(stage === 'pause', clockText(session.run.timeMs))
     element('hud').hidden = stage === 'home'
 }
 
 const goHome = (): void => {
+    asked += 1
+    if (viewing !== null) {
+        Object.assign(choices, viewing.before)
+        viewing = null
+    }
     showStage('home')
     lookAt()
     practice()
@@ -607,15 +668,22 @@ const captureMouse = (): void => {
     })
 }
 
-/** The player pressed Play: on the platform, and with one thumb already on the way off it. */
-const start = (): void => {
-    watched = null
-    session = makeSession(null, true)
+/** To the start because the player pressed something: with one thumb that is already the way off the platform. */
+const onceMore = (): void => {
     restart()
-    pitch = LEVEL
-    if (hand() === 'thumb') {
+    if (hand() === 'thumb' && viewing === null) {
         hands.go()
     }
+}
+
+/** The player pressed Play. */
+const start = (): void => {
+    watched = null
+    choices.met = true
+    saveMet()
+    session = makeSession(null, true)
+    onceMore()
+    pitch = LEVEL
     begin()
 }
 /** Whoever was chosen first has their run played again, which takes a moment. */
@@ -624,9 +692,18 @@ const play = async (): Promise<void> => {
         return
     }
     const { against } = choices
+    const board = boardNow()
+    if (modeOf(choices) === null && against === 'alien' && rowOf(against)?.timeMs === null) {
+        // Chosen the last time, and Play was pressed before Alien's runs were here.
+        home.wait('Alien gets ready')
+        await rivals.ready(choices.course, settingsOf(choices))
+        home.wait(null)
+        if (!stillWanted(board) || document.querySelector('dialog[open]') !== null) {
+            return
+        }
+    }
     const row = modeOf(choices) === null ? rowOf(against) : undefined
     if (row?.id && row.timeMs !== null) {
-        const board = boardNow()
         if (chased?.id !== row.id || chased.board !== board || chased.timeMs !== row.timeMs) {
             home.wait(`${row.name} gets ready`)
             const run = await rivals.runOf(row.id, choices.course, structuredClone(settingsOf(choices)))
@@ -642,10 +719,13 @@ const play = async (): Promise<void> => {
 
 const begin = (): void => {
     sound.start()
-    rivals.rest()
+    if (viewing === null) {
+        // Whoever watches may want to see the others next.
+        rivals.rest()
+    }
     showStage('run')
     fadeIn()
-    if (hand() === 'keys') {
+    if (hand() === 'keys' && viewing === null) {
         captureMouse()
     }
 }
@@ -659,7 +739,7 @@ const resume = (): void => {
 }
 const again = (): void => {
     letGo()
-    restart()
+    onceMore()
     begin()
 }
 const pauseScreen = createPauseScreen(element('pause'), { resume, restart: again, leave: goHome })
@@ -697,27 +777,94 @@ const stillWanted = (board: string): boolean =>
     !home.hidden() &&
     !document.hidden
 
+/** Counts what was asked for. Whoever comes back from a wait and finds a higher number is too late. */
+let asked = 0
+const surfersNow = (): Surfer[] => surfersOf(rivals.rows(choices.course, settingsOf(choices)))
+const sayWatched = (time: string | null = null): void => {
+    const surfers = surfersNow()
+    const one = surfers.find(({ who }) => who === viewing?.who) ?? BOT
+    watchBar.say({
+        name: one.name,
+        time: time ?? (one.who === fastestOf(surfers)?.who ? `${one.time}, fastest` : one.time),
+        place: PLACES.find(({ id }) => id === choices.course)?.name ?? '',
+    })
+}
+
+/** Somebody's run on the chosen course, with nobody's hands on it. */
 const watch = async (who: Against): Promise<void> => {
-    let bot = makeGuide
-    let label: string | null = null
+    asked += 1
+    const mine = asked
+    const settings = structuredClone(settingsOf(choices))
+    const own = who === 'best' ? loadBest(choices.course, settings) : null
+    let run: Pick<RivalRun, 'inputs'> | null = own
     if (who !== 'bot' && who !== 'best' && who !== 'nobody') {
         const board = boardNow()
-        const run = await rivals.runOf(who, choices.course, structuredClone(settingsOf(choices)))
-        // Who closed the sheet in the meantime does not want to watch any more.
-        if (run === null || !stillWanted(board) || document.querySelector('.plays[open]') === null) {
+        const isWanted = viewing === null ? () => document.querySelector('.plays[open]') !== null : () => playing
+        run = await rivals.runOf(who, choices.course, settings)
+        // Who closed the sheet in the meantime, or went on, does not want to watch any more.
+        if (mine !== asked || board !== boardNow() || document.hidden || !isWanted()) {
             return
         }
-        bot = () => playerOf(run)
-        label = run.label
     }
-    session = makeSession(bot, false)
-    watched = label
+    const one = run === null ? BOT : (surfersNow().find((other) => other.who === who) ?? BOT)
+    viewing = { who: one.who, before: viewing?.before ?? { course: choices.course, mode: choices.mode } }
+    if (one !== BOT) {
+        // Lights are for whoever collects them.
+        choices.mode = null
+    }
+    choices.met = true
+    saveMet()
+    const played = run
+    session = makeSession(played === null ? makeGuide : () => playerOf(played), false)
+    watched = one === BOT ? null : labelOf(one)
+    watchedAbout = one === BOT ? '' : one.about
     restart()
+    sayWatched()
     for (const sheet of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) {
         sheet.close()
     }
+    rivals.practice(choices.course, settings)
     begin()
 }
+const watchSurfer = (by: 1 | -1): void => {
+    if (viewing !== null) {
+        const next = besideOf(surfersNow(), viewing.who, by)
+        viewing.who = next.who
+        sayWatched('gets ready')
+        void watch(next.who)
+    }
+}
+/** The same surfer somewhere else, or the fastest there. */
+const watchPlace = async (by: 1 | -1): Promise<void> => {
+    if (viewing === null) {
+        return
+    }
+    asked += 1
+    const mine = asked
+    const at = PLACES.findIndex(({ id }) => id === choices.course)
+    choices.course = PLACES[(at + by + PLACES.length) % PLACES.length]?.id ?? choices.course
+    sayWatched('gets ready')
+    await rivals.ready(choices.course, settingsOf(choices))
+    if (mine === asked && playing && viewing !== null) {
+        await watch(sameOrFastest(surfersNow(), viewing.who).who)
+    }
+}
+/** From watching a course to playing it, with everything else as it was chosen. */
+const playWatched = (): void => {
+    if (viewing !== null) {
+        choices.mode = viewing.before.mode
+        viewing = null
+        keep()
+        goHome()
+        void play()
+    }
+}
+const watchBar = createWatchBar(element('watch'), {
+    leave: goHome,
+    surfer: watchSurfer,
+    place: (by) => void watchPlace(by),
+    play: playWatched,
+})
 
 // Behind the first screen the bot surfs the chosen place, at half speed: it is a view, and nobody has to follow it.
 const SHOW_PACE = 0.5
@@ -793,7 +940,7 @@ const practice = (): void => {
 }
 /** Something was chosen: keep it, and show it once the player rests. */
 const chose = (): void => {
-    saveChoices(choices)
+    keep()
     home.refresh()
     clearTimeout(choseTimer)
     choseTimer = setTimeout(() => {
@@ -813,7 +960,7 @@ const lineNow = (): string => {
     }
     const against = againstNow()
     if (against === 'bot') {
-        return 'Follow the bot\u2019s ghost'
+        return 'The bot shows the way'
     }
     if (against === 'nobody') {
         return 'Only you and the clock'
@@ -822,20 +969,23 @@ const lineNow = (): string => {
         return `Against your best, ${clockText(loadBest(choices.course, settingsOf(choices))?.timeMs ?? 0)}`
     }
     const row = rowOf(against)
-    return row === undefined ? 'Follow the bot\u2019s ghost' : `Against ${row.name}, ${timeOf(row)}`
+    return row === undefined ? '' : `Against ${row.name}, ${timeOf(row)}`
 }
 
 const home = createHome(element('home'), {
     at: () => PLACES.findIndex(({ id }) => id === choices.course),
     travel: (to) => {
         choices.course = PLACES[to]?.id ?? choices.course
-        saveChoices(choices)
+        keep()
         lookAt()
         practice()
     },
     line: lineNow,
     play: () => void play(),
-    openPlays: () => playSheet.open(),
+    openPlays: () => playSheet.open('play'),
+    openWatch: () => playSheet.open('watch'),
+    isNew: () => !choices.met,
+    watchFirst: () => void watch('bot'),
 })
 const playSheet = createPlaySheet(choices, {
     rows: () => {
@@ -872,7 +1022,7 @@ element('corners').append(
 )
 
 document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement === null) {
+    if (document.pointerLockElement === null && viewing === null) {
         pause()
     }
 })
@@ -920,7 +1070,14 @@ matchMedia('(orientation: portrait)').addEventListener('change', () => {
 })
 /** Keys while no run goes on. Sliders and dialogs have their own use for them, and nothing starts under a dialog. */
 const keyInMenu = (event: KeyboardEvent): void => {
-    if (document.querySelector('dialog[open]') !== null) {
+    const upOrDown = event.code === 'ArrowUp' || event.code === 'ArrowDown'
+    const dialog = document.querySelector('dialog[open]')
+    if (upOrDown && (dialog === null || dialog.classList.contains('sheet'))) {
+        event.preventDefault()
+        moveFocus(layerNow(SCREENS.map(element)), event.code === 'ArrowUp' ? -1 : 1)
+        return
+    }
+    if (dialog !== null) {
         return
     }
     if (pauseScreen.shown()) {
@@ -932,14 +1089,31 @@ const keyInMenu = (event: KeyboardEvent): void => {
     if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
         event.preventDefault()
         home.turn(event.code === 'ArrowLeft' ? -1 : 1)
-    } else if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
-        event.preventDefault()
-        moveFocus(layerNow(SCREENS.map(element)), event.code === 'ArrowUp' ? -1 : 1)
     } else if ((event.code === 'Enter' || event.code === 'Space') && document.activeElement === document.body) {
         void play()
     }
 }
+/** Keys while somebody else surfs: the arrows go along the bar, and the button that has the focus takes the rest. */
+const keyInWatch = (event: KeyboardEvent): void => {
+    const back = event.code === 'ArrowLeft' || event.code === 'ArrowUp'
+    if (back || event.code === 'ArrowRight' || event.code === 'ArrowDown') {
+        event.preventDefault()
+        moveFocus([element('watch')], back ? -1 : 1)
+    } else if (event.repeat) {
+        event.preventDefault()
+    } else if (event.code === 'Escape') {
+        goHome()
+    } else if (event.code === 'KeyR') {
+        restart()
+    } else if (event.code === 'KeyM') {
+        sound.toggle()
+    }
+}
 document.addEventListener('keydown', (event) => {
+    if (playing && viewing !== null) {
+        keyInWatch(event)
+        return
+    }
     // A key held through a pause, or through another window, only says so by repeating.
     const bit = playing || pauseScreen.shown() ? keyBit(event.code) : 0
     keys |= bit
@@ -974,7 +1148,7 @@ document.addEventListener('keyup', (event) => {
     keys &= ~keyBit(event.code)
 })
 document.addEventListener('mousedown', (event) => {
-    if (!playing) {
+    if (!playing || viewing !== null) {
         return
     }
     if (event.button === 2) {

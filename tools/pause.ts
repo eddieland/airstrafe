@@ -130,6 +130,13 @@ const secondFinger =
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints })
     }
 
+const twice = async (page: Page, selector: string): Promise<void> => {
+    const box = await page.locator(selector).boundingBox()
+    assert.ok(box, `no ${selector}`)
+    for (let i = 0; i < 2; i += 1) {
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    }
+}
 const tapResume: Step = (page) => page.tap(RESUME)
 const letMouseGo: Step = async (page) => {
     await page.waitForFunction(() => document.pointerLockElement !== null)
@@ -200,6 +207,23 @@ const CASES: Case[] = [
         stop: pauseButton,
         async out(page) {
             await page.tap('.pause-others :text("Leave")')
+            await toHome(page)
+        },
+    },
+    {
+        name: 'every press doubled',
+        on: 'phone',
+        async stop(page) {
+            // The second one lands where the message of the day is by then.
+            await twice(page, '[data-button="menu"]')
+            assert.equal(await page.locator('dialog[open]').count(), 0)
+        },
+        async out(page) {
+            // On its side Play comes to where Leave was.
+            await turn(page)
+            await twice(page, '.pause-others :text("Leave")')
+            await toHome(page)
+            await page.waitForTimeout(300)
             await toHome(page)
         },
     },

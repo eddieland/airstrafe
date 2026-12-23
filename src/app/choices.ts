@@ -5,6 +5,7 @@ import type { SparkUse } from '../core/sparks.ts'
 import { PEOPLE } from '../ladder/people.ts'
 import type { PersonId } from '../ladder/people.ts'
 import { MODES, PLACES } from './lists.ts'
+import { hasSurfed } from './store.ts'
 import type { TouchChoices } from './store.ts'
 
 /** Whose ghost flies along. Until there is a best run of your own, 'best' is the bot. */
@@ -22,6 +23,8 @@ export interface Choices {
     sensitivity: number
     fovDeg: number
     touch: TouchChoices
+    /** Has played or watched a run. Until then the first screen offers to watch one. */
+    met: boolean
 }
 
 export const isHills = (course: CourseId): boolean => course === 'open-hills'
@@ -59,6 +62,23 @@ const unpackSettings = (saved: unknown, fallback: 'easy' | 'ski'): Settings => {
     return sameShape(saved, like) ? structuredClone(saved as Settings) : clonePreset(fallback)
 }
 
+const MET_KEY = 'airstrafe/met/1'
+const loadMet = (): boolean => {
+    try {
+        return localStorage.getItem(MET_KEY) !== null || hasSurfed()
+    } catch {
+        return false
+    }
+}
+/** Kept by itself: whoever plays from a link has not chosen what the link says. */
+export const saveMet = (): void => {
+    try {
+        localStorage.setItem(MET_KEY, '1')
+    } catch {
+        // Offered once more the next time.
+    }
+}
+
 export const loadChoices = (touch: TouchChoices): Choices => {
     let saved: unknown = null
     try {
@@ -82,11 +102,12 @@ export const loadChoices = (touch: TouchChoices): Choices => {
         sensitivity: within('sensitivity', 0.2, 8, 2.2),
         fovDeg: within('fovDeg', 75, 120, 95),
         touch,
+        met: loadMet(),
     }
 }
 
 /** The buttons on the screen have a place of their own in store.ts. */
-export const saveChoices = ({ touch: _touch, surf, ski, ...rest }: Choices): void => {
+export const saveChoices = ({ touch: _touch, met: _met, surf, ski, ...rest }: Choices): void => {
     try {
         localStorage.setItem(KEY, JSON.stringify({ ...rest, surf: packSettings(surf), ski: packSettings(ski) }))
     } catch {

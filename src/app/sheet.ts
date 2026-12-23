@@ -5,6 +5,7 @@ export interface Sheet {
     /** Stays in sight below what scrolls. */
     foot: HTMLElement
     root: HTMLDialogElement
+    title: (text: string) => void
     open: () => void
     close: () => void
 }
@@ -40,6 +41,9 @@ export const createSheet = (title: string, className: string): Sheet => {
         body,
         foot,
         root,
+        title(text) {
+            heading.textContent = text
+        },
         open() {
             opened = performance.now()
             root.showModal()

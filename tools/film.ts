@@ -56,6 +56,7 @@ const advance = (ms: number): Promise<void> => page.evaluate(`advance(${ms})`)
 await page.addInitScript(() => {
     const world = { seed: 7, since: Math.floor(Date.now() / 86_400_000) - 365, runs: {} }
     localStorage.setItem('airstrafe/world/1', JSON.stringify(world))
+    localStorage.setItem('airstrafe/met/1', '1')
 })
 await page.goto(`${address}?gl=1&${query}`)
 await page.waitForSelector('#home:not([hidden])')
@@ -65,16 +66,12 @@ const press = async (text: string): Promise<void> => {
     await (process.argv.includes('--desk') ? button.click() : button.tap())
 }
 const watched = argument('watch', '')
-await page.locator('.line').click()
+await page.locator(query.includes('sparks=') ? '.line' : '.watch-door').click()
 // Their best is there once all the practice is done.
 await page.waitForSelector('.board[data-busy="false"], .lights-best', { timeout: 120_000 })
 if (watched !== '') {
-    await page.locator('.rival', { hasText: watched }).click()
     await press(`Watch ${watched}`)
 } else {
-    if (!query.includes('sparks=')) {
-        await page.locator('.rival[data-who="bot"]').click()
-    }
     await press('Watch the bot')
 }
 await page.waitForSelector('#home', { state: 'hidden' })

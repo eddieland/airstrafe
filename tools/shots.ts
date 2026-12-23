@@ -12,6 +12,7 @@ const SHOTS: [string, string][] = [
     ['gap', 'course=long-water&preset=cs16&bot=expert&seed=2&at=26&pitch=-0.2'],
     ['open-hills', 'course=open-hills&preset=ski&bot=expert&seed=2&at=11&pitch=-0.18'],
     ['home', ''],
+    ['watching', ''],
     ['board', 'course=first-light&preset=easy'],
 ]
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -25,7 +26,7 @@ let bad = 0
 const take = async ([name, query]: [string, string]): Promise<void> => {
     const height = 720
     // The first screen as a phone shows it, under the browser's own bars.
-    const phone = name === 'home'
+    const phone = name === 'home' || name === 'watching'
     const viewport = phone ? { width: 393, height: 689 } : { width: 1280, height }
     const page = await browser.newPage({ viewport, deviceScaleFactor: 2, isMobile: phone, hasTouch: phone })
     page.on('console', (message) => {
@@ -49,10 +50,14 @@ const take = async ([name, query]: [string, string]): Promise<void> => {
     }
     await page.goto(`http://localhost:5199/?gl=1&${query}`)
     await page.waitForSelector('html[data-ready="1"]', { timeout: 60_000 })
+    if (name === 'watching') {
+        await page.tap('.watch-door')
+        await page.tap('[aria-label="Watch Alien"]:enabled')
+        await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 2.4)
+    }
     if (name === 'board') {
-        await page.click('.line')
+        await page.click('.watch-door')
         await page.waitForSelector('.board[data-busy="false"]', { timeout: 60_000 })
-        await page.click('.rival:has-text("Alien")')
     }
     await page.screenshot({ path: `${root}/shots/${name}.jpg`, type: 'jpeg', quality: 86 })
     await page.close()

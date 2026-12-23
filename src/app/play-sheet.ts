@@ -1,10 +1,11 @@
-import { clockText } from './hud.ts'
 import type { Against, Choices } from './choices.ts'
 import { isHills, modeOf } from './choices.ts'
 import { make, makeButton, makeOption } from './dom.ts'
-import { MODES } from './lists.ts'
+import { MODES, PLACES } from './lists.ts'
 import type { Row } from './rivals.ts'
 import { createSheet } from './sheet.ts'
+import { BOT, fastestOf, surfersOf } from './surfers.ts'
+import type { Surfer } from './surfers.ts'
 
 export interface PlaySheetActions {
     /** Fastest first, the player among them once they have a time. */
@@ -19,8 +20,11 @@ export interface PlaySheetActions {
     watch: (who: Against) => Promise<void>
 }
 
+/** Two doors on the first screen lead here: what Play plays, and whom to watch. */
+export type Door = 'play' | 'watch'
+
 export interface PlaySheet {
-    open: () => void
+    open: (door: Door) => void
     /** Somebody on the board got faster. */
     refresh: () => void
 }
@@ -48,38 +52,22 @@ const drawCurve = (curve: readonly number[]): SVGSVGElement => {
     return svg
 }
 
-export const timeOf = ({ timeMs, busy }: Row): string =>
-    timeMs === null ? (busy ? 'practicing' : 'no finish yet') : clockText(timeMs)
-
-interface Rival {
-    who: Against
-    name: string
-    about: string
-    curve: number[]
-    time: string
-    /** There is a run of theirs to look at. */
-    canWatch: boolean
-}
-const BOT: Rival = {
-    who: 'bot',
-    name: 'The bot',
-    about: 'Shows how it is done. Its ghost goes ahead of you.',
-    curve: [],
-    time: 'shows the way',
-    canWatch: true,
-}
-const NOBODY: Rival = {
+const NOBODY: Surfer = {
     who: 'nobody',
     name: 'Nobody',
-    about: 'Only you and the clock.',
+    about: '',
     curve: [],
-    time: '',
-    canWatch: false,
+    timeMs: null,
+    time: 'only you and the clock',
+    ready: false,
 }
 
-/** What Play plays: the mode, and in a race the ghost. Both lists scroll, so both can grow. */
+/**
+ * Everybody who surfs here, fastest first, each to watch or to race with one press. Over them, on the way to play, the
+ * modes. Both lists scroll, so both can grow.
+ */
 export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): PlaySheet => {
-    const sheet = createSheet('What do you play?', 'plays')
+    const sheet = createSheet('', 'plays')
     const modes = make('div', '', 'modes')
     const board = make('section', '', 'board')
     const play = makeButton('Play', 'play', () => {
@@ -87,12 +75,16 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
         actions.play()
     })
     sheet.body.append(modes, board)
-    sheet.foot.append(play)
 
+    let door: Door = 'play'
     let drawn = ''
+    /** Who is where in the list. It stays while the sheet is open: a row that moves would take somebody else's press. */
+    let order: Against[] = []
     /** Tries come in several times a second while everybody catches up. A list swapped under a thumb eats the tap. */
     let pressed = false
     let late = false
+    /** Whose run is on its way. */
+    let coming: Against | null = null
     board.addEventListener('pointerdown', () => {
         pressed = true
     })
@@ -109,9 +101,11 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
     }
 
     const drawModes = (): void => {
+        // On skis there is only the race, and one is no choice.
+        modes.hidden = door === 'watch' || isHills(choices.course)
         const now = modeOf(choices)
         modes.replaceChildren(
-            ...MODES.filter(({ id }) => id === null || !isHills(choices.course)).map(({ id, name, about }) =>
+            ...MODES.map(({ id, name, about }) =>
                 makeOption(name, about, id === now, () => {
                     choices.mode = id
                     actions.chose()
@@ -123,44 +117,50 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
         modes.scrollLeft = on === null ? 0 : on.offsetLeft - (modes.clientWidth - on.offsetWidth) / 2
     }
 
-    const watchButton = ({ who, name }: Rival): HTMLButtonElement => {
-        const label = who === 'bot' ? 'Watch the bot' : `Watch ${name}`
-        const button = makeButton(label, 'watch', () => {
-            // Their run is played again first. That is quick, but not always. A second press would only ask again.
-            button.disabled = true
-            button.textContent = `${name} gets ready`
+    const watchButton = ({ who, name, ready }: Surfer, label: string): HTMLButtonElement => {
+        // Their run is played again first. That is quick, but not always.
+        const button = makeButton(coming === who ? 'Wait' : label, 'watch', () => {
+            coming = who
+            pressed = false
+            refresh()
             void actions.watch(who).finally(() => {
-                button.disabled = false
-                button.textContent = label
+                coming = null
+                refresh()
             })
         })
+        button.disabled = !ready || coming !== null
+        button.setAttribute('aria-label', `Watch ${who === 'bot' ? 'the bot' : name}`)
+        return button
+    }
+    const raceButton = ({ who, name, ready }: Surfer): HTMLButtonElement => {
+        const button = makeButton(who === 'nobody' ? 'Play' : 'Race', 'race', () => {
+            choices.against = who
+            choices.mode = null
+            actions.chose()
+            sheet.close()
+            actions.play()
+        })
+        button.disabled = !ready && who !== 'nobody'
+        button.setAttribute('aria-label', who === 'nobody' ? 'Play alone' : `Race ${who === 'bot' ? 'the bot' : name}`)
         return button
     }
 
-    const drawRival = (rival: Rival, chosen: boolean, isNext: boolean): HTMLElement => {
-        const item = make('li')
-        const line = makeButton('', 'rival', () => {
-            choices.against = rival.who
-            pressed = false
-            actions.chose()
-            refresh()
-        })
-        line.dataset['who'] = rival.who
-        line.setAttribute('aria-pressed', String(chosen))
-        const name = make('strong', rival.name)
-        if (isNext) {
-            name.append(make('em', 'next to beat'))
+    const drawSurfer = (one: Surfer, tags: string[], chosen: boolean): HTMLElement => {
+        const item = make('li', '', 'rival')
+        item.dataset['who'] = one.who
+        const words = make('div')
+        const name = make('strong', one.name)
+        if (door === 'play') {
+            name.append(drawCurve(one.curve))
         }
-        line.append(name, drawCurve(rival.curve), make('span', rival.time))
-        item.append(line)
-        if (chosen) {
-            const more = make('div', '', 'rival-more')
-            more.append(make('p', rival.about))
-            if (rival.canWatch) {
-                more.append(watchButton(rival))
-            }
-            item.append(more)
+        const time = make('span', one.time)
+        time.append(...tags.map((tag) => make('em', tag)), ...(chosen ? [make('em', 'your rival', 'yours')] : []))
+        words.append(name, time)
+        item.append(words)
+        if (one.who !== 'nobody') {
+            item.append(watchButton(one, 'Watch'))
         }
+        item.append(raceButton(one))
         return item
     }
 
@@ -172,11 +172,13 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
         if (pressed) {
             return
         }
-        if (modeOf(choices) !== null) {
+        const collects = door === 'play' && modeOf(choices) !== null
+        sheet.foot.replaceChildren(...(collects ? [play] : []))
+        if (collects) {
             drawn = ''
             const best = actions.lights()
             const watch = make('div', '', 'watch-lights')
-            watch.append(watchButton(BOT))
+            watch.append(watchButton(BOT, 'Watch the bot'))
             board.replaceChildren(
                 make('h3', 'Against'),
                 make('p', best === '' ? 'Your own best, once you have one.' : `Your own best: ${best}.`, 'lights-best'),
@@ -185,31 +187,28 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
             return
         }
         const { rows, next } = actions.rows()
-        const against = actions.against()
-        const state = JSON.stringify([rows, next?.id, against])
+        const against = door === 'play' ? actions.against() : null
+        const state = JSON.stringify([rows, next?.id, against, coming])
         if (state === drawn) {
             return
         }
         drawn = state
-        const people = rows
-            .filter(({ id, timeMs }) => id !== null || timeMs !== null)
-            .map((row): Rival => ({
-                who: row.id ?? 'best',
-                name: row.name,
-                about: row.id === null ? 'Your own best run, as a ghost.' : row.about,
-                curve: row.curve,
-                time: timeOf(row),
-                canWatch: row.id !== null && row.timeMs !== null,
-            }))
-        const held = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['who'] : undefined
+        const surfers = [...surfersOf(rows), ...(door === 'play' ? [NOBODY] : [])]
+        order.push(...surfers.map(({ who }) => who).filter((who) => !order.includes(who)))
+        const fastest = fastestOf(surfers)?.who
+        const held = document.activeElement?.getAttribute('aria-label') ?? ''
         const list = make('ol')
-        for (const rival of [...people, BOT, NOBODY]) {
-            list.append(drawRival(rival, rival.who === against, next !== null && next.id === rival.who))
+        for (const who of order) {
+            const one = surfers.find((other) => other.who === who)
+            if (one !== undefined) {
+                const tags = [who === fastest ? 'fastest here' : '', next?.id === who ? 'next to beat' : '']
+                list.append(drawSurfer(one, tags.filter(Boolean), who === against))
+            }
         }
-        board.replaceChildren(make('h3', 'Against'), list)
+        board.replaceChildren(...(door === 'play' ? [make('h3', 'Against')] : []), list)
         board.dataset['busy'] = String(rows.some(({ busy }) => busy))
-        if (held !== undefined) {
-            board.querySelector<HTMLElement>(`[data-who="${held}"]`)?.focus({ preventScroll: true })
+        if (held !== '') {
+            board.querySelector<HTMLElement>(`[aria-label="${held}"]`)?.focus({ preventScroll: true })
         }
     }
 
@@ -219,12 +218,19 @@ export const createPlaySheet = (choices: Choices, actions: PlaySheetActions): Pl
     }
 
     return {
-        open() {
+        open(through) {
+            door = through
             drawn = ''
+            order = []
             pressed = false
+            coming = null
+            const place = PLACES.find(({ id }) => id === choices.course)?.name ?? ''
+            sheet.title(door === 'watch' ? `Watch a run on ${place}` : 'What do you play?')
+            sheet.root.dataset['door'] = door
             sheet.open()
             draw()
-            play.focus({ preventScroll: true })
+            // The fastest is the first thing under a thumb, a key or a stick.
+            board.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
         },
         refresh,
     }

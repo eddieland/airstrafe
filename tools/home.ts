@@ -73,8 +73,16 @@ const shot = async (page: Page, name: string): Promise<void> => {
         await page.screenshot({ path: `${folder}/${name.replaceAll(/\W+/gu, '-')}.png` })
     }
 }
+/** As it is for whoever has been here before: without the offer to a new player. */
+const known = async (page: Page): Promise<void> => {
+    await page.evaluate(() => localStorage.setItem('airstrafe/met/1', '1'))
+    await page.reload()
+    await page.waitForSelector('html[data-ready="1"]')
+}
 const title = (page: Page): Promise<string> => page.locator('#home h1').innerText()
 const line = (page: Page): Promise<string> => page.locator('.line').innerText()
+/** Who is watched, and where. */
+const watched = (page: Page): Promise<string[]> => page.locator('.step strong').allInnerTexts()
 const running = async (page: Page): Promise<void> => {
     await page.waitForSelector('#home', { state: 'hidden' })
     await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 0.3)
@@ -102,20 +110,25 @@ const grow = async (context: BrowserContext): Promise<void> => {
     )
 }
 
-/** Where everything on the first screen is, and nothing about what it says. */
-const layout = (page: Page): Promise<{ what: string; box: number[] }[]> =>
-    page.evaluate(() =>
-        [...document.querySelectorAll('#home :is(h1, p, button, .marks), #corners > *')].map((element) => {
-            const { left, top, right, bottom } = element.getBoundingClientRect()
-            const what = `${element.tagName.toLowerCase()}.${element.className}`
-            return { what, box: [left, top, right, bottom].map(Math.round) }
-        }),
+interface Box {
+    what: string
+    box: number[]
+}
+/** Where things are, and nothing about what they say. */
+const boxes = (page: Page, selector: string): Promise<Box[]> =>
+    page.evaluate(
+        (all) =>
+            [...document.querySelectorAll(all)].map((element) => {
+                const { left, top, right, bottom } = element.getBoundingClientRect()
+                const what = `${element.tagName.toLowerCase()}.${element.className}`
+                return { what, box: [left, top, right, bottom].map(Math.round) }
+            }),
+        selector,
     )
+const layout = (page: Page): Promise<Box[]> => boxes(page, '#home :is(h1, p, button, .marks), #corners > *')
 
-const fits = async (screen: Screen): Promise<void> => {
-    const page = await open(screen)
-    const { width, height, safe = { top: 0, right: 0, bottom: 0, left: 0 } } = screen
-    const now = await layout(page)
+/** In sight, clear of the notch and of each other, and large enough for a finger. */
+const allInside = (now: Box[], { width, height, safe = { top: 0, right: 0, bottom: 0, left: 0 } }: Screen): void => {
     for (const { what, box } of now) {
         const [left = 0, top = 0, right = 0, bottom = 0] = box
         // Around an icon there is room to press, which may reach a little under the notch.
@@ -135,6 +148,13 @@ const fits = async (screen: Screen): Promise<void> => {
             assert.ok(ar <= bl || br <= al || ab <= bt || bb <= at, `${a.what} lies over ${b.what}`)
         }
     }
+}
+
+const fits = async (screen: Screen): Promise<void> => {
+    const page = await open(screen)
+    const { height, safe = { bottom: 0 } } = screen
+    const now = await layout(page)
+    allInside(now, screen)
     assert.ok(
         await page.evaluate(() => {
             const { scrollHeight, scrollWidth, clientHeight, clientWidth } = document.querySelector('#home') as Element
@@ -148,15 +168,24 @@ const fits = async (screen: Screen): Promise<void> => {
     const later = await open(screen, grow)
     assert.deepEqual(await layout(later), now, 'the same with five places, five modes and seventeen rivals')
     await shot(later, `${screen.name} grown`)
+    await known(later)
     await later.locator('.line').click()
     assert.equal(await later.locator('.modes .option').count(), 5)
     await later.waitForFunction(() => document.querySelectorAll('.rival').length >= 18)
     // The sheet has slid in.
     await later.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)))
-    // Play stays in reach under the longer lists.
+    await shot(later, `${screen.name} grown sheet`)
+    // With lights to collect there is a Play in the sheet. It stays in reach under the longer lists.
+    await later.locator('.modes .option').nth(1).click()
     const play = await later.locator('.sheet[open] .play').boundingBox()
     assert.ok(play !== null && play.y + play.height <= height - safe.bottom)
-    await shot(later, `${screen.name} grown sheet`)
+    await later.keyboard.press('Escape')
+
+    await later.locator('.watch-door').click()
+    await later.locator('[aria-label="Watch Alien"]:enabled').click()
+    await later.waitForSelector('#watch:not([hidden])')
+    allInside(await boxes(later, '#watch :is(button, strong, span)'), screen)
+    await shot(later, `${screen.name} watching`)
     await later.context().close()
 }
 
@@ -236,6 +265,88 @@ const CASES: [string, () => Promise<void>][] = [
         },
     ],
     [
+        'the fastest is two taps away, and one tap changes everything else',
+        async () => {
+            const page = await open(PHONE)
+            await page.tap('.watch-door')
+            assert.equal(await page.locator('.rival').first().getAttribute('data-who'), 'alien')
+            await page.locator('[aria-label="Watch Alien"]:enabled').tap()
+            await page.waitForSelector('#watch:not([hidden])')
+            assert.deepEqual(await watched(page), ['Alien', 'First Light'])
+            assert.match(await page.locator('.step span').innerText(), /^\d+\.\d\d, fastest$/u)
+            await page.waitForSelector('[data-note="watching Alien"]')
+            await shot(page, 'watching Alien')
+            await page.tap('[aria-label="The surfer before"]')
+            await page.waitForSelector('[data-note="watching the bot"]')
+            await page.tap('[aria-label="The next surfer"]')
+            await page.waitForSelector('[data-note="watching Alien"]')
+            await page.tap('[aria-label="The next course"]')
+            await page.waitForFunction(() => /^\d/u.test(document.querySelector('.step span')?.textContent ?? ''))
+            assert.deepEqual(await watched(page), ['Alien', 'Long Water'])
+            // Back to where it began: watching a course does not choose it.
+            await page.tap('.watch-leave')
+            assert.equal(await title(page), 'First Light')
+            await page.reload()
+            await page.waitForSelector('html[data-ready="1"]')
+            assert.equal(await title(page), 'First Light')
+            await page.context().close()
+        },
+    ],
+    [
+        'a new player is offered a run to watch, once, and can go on to play it',
+        async () => {
+            const page = await open(PHONE)
+            assert.match(await line(page), /^First time\? Watch/u)
+            await page.tap('.line')
+            await page.waitForSelector('[data-note="watching the bot"]')
+            await page.tap('[aria-label="The next course"]')
+            await page.waitForFunction(() => document.querySelectorAll('.step strong')[1]?.textContent === 'Long Water')
+            await page.tap('.watch-play')
+            await page.waitForSelector('#watch', { state: 'hidden' })
+            await page.waitForSelector('[data-note="ghost: the bot"]')
+            await page.waitForSelector('[data-button="menu"]')
+            await page.reload()
+            await page.waitForSelector('html[data-ready="1"]')
+            assert.equal(await title(page), 'Long Water', 'played is chosen')
+            assert.doesNotMatch(await line(page), /First time/u)
+            await page.context().close()
+        },
+    ],
+    [
+        'the line over Play names who comes',
+        async () => {
+            const page = await open(PHONE)
+            await page.evaluate(() => {
+                localStorage.setItem('airstrafe/met/1', '1')
+                // Nobody expects Pip to have finished here on the first day.
+                localStorage.setItem('airstrafe/choices/1', '{"course":"long-water","against":"pip"}')
+            })
+            await page.reload()
+            await page.waitForSelector('html[data-ready="1"]')
+            assert.equal(await line(page), 'The bot shows the way')
+            await page.tap('#home .play')
+            await page.waitForSelector('[data-note="ghost: the bot"]')
+            await page.context().close()
+        },
+    ],
+    [
+        'a link does not choose for good',
+        async () => {
+            const page = await open(PHONE)
+            await page.goto(`${address}?gl=1&course=long-water&preset=cs16`)
+            await page.waitForSelector('html[data-ready="1"]')
+            assert.equal(await title(page), 'Long Water')
+            await page.tap('.settings-door')
+            await page.tap('.settings header .icon')
+            await page.tap('#home .play')
+            await running(page)
+            await page.goto(`${address}?gl=1`)
+            await page.waitForSelector('html[data-ready="1"]')
+            assert.equal(await title(page), 'First Light')
+            await page.context().close()
+        },
+    ],
+    [
         'what was chosen is remembered',
         async () => {
             const page = await open(PHONE)
@@ -243,9 +354,10 @@ const CASES: [string, () => Promise<void>][] = [
             await page.tap('.settings-door')
             await page.tap('.settings :text("Modern")')
             await page.tap('.settings header .icon')
-            await page.tap('.line')
-            await page.tap('.rival[data-who="sable"]')
-            await page.tap('.plays header .icon')
+            await page.tap('.watch-door')
+            await page.locator('[aria-label="Race Sable"]:enabled').tap()
+            await running(page)
+            assert.equal(await page.locator('.clock').getAttribute('data-note'), 'ghost: Sable')
             await page.reload()
             await page.waitForSelector('html[data-ready="1"]')
             assert.equal(await title(page), 'Long Water')
@@ -262,11 +374,25 @@ const CASES: [string, () => Promise<void>][] = [
             await page.keyboard.press('ArrowRight')
             assert.equal(await title(page), 'Long Water')
             await page.keyboard.press('ArrowLeft')
-            await page.click('.line')
+            await page.click('.watch-door')
+            await page.waitForSelector('[aria-label="Watch Sable"]:enabled')
+            await page.keyboard.press('ArrowDown')
+            assert.match((await page.evaluate(() => document.activeElement?.ariaLabel)) ?? '', /^(Watch|Race)/u)
             await page.keyboard.press('ArrowRight')
             await page.keyboard.press('Escape')
             assert.equal(await title(page), 'First Light', 'the arrows belong to the sheet while it is open')
-            await page.locator('.play').first().focus()
+            await page.locator('.watch-door').focus()
+            await page.keyboard.press('Enter')
+            await page.waitForSelector('.plays[open]')
+            // The fastest has the focus already.
+            await page.locator('[aria-label="Watch Alien"]:enabled').waitFor()
+            await page.locator('[aria-label="Watch Alien"]').focus()
+            await page.keyboard.press('Enter')
+            await page.waitForSelector('#watch:not([hidden])')
+            assert.equal(await page.evaluate(() => document.pointerLockElement), null, 'the mouse stays free')
+            await page.keyboard.press('Escape')
+            await page.waitForSelector('#home:not([hidden])')
+            await page.locator('#home .play').focus()
             await page.keyboard.press('Enter')
             await page.waitForSelector('#home', { state: 'hidden' })
             await page.context().close()
@@ -286,11 +412,20 @@ const CASES: [string, () => Promise<void>][] = [
             await press(page, START)
             assert.equal(await page.locator('.notice').count(), 0)
             assert.ok(await page.locator('#home').isVisible(), 'Start closes the board and plays nothing')
-            await page.locator('.line').focus()
+            await page.locator('.watch-door').focus()
             await press(page, BOTTOM)
             await page.waitForSelector('.plays[open]')
             await press(page, UP, UP, DOWN, RIGHT_FACE)
             assert.equal(await page.locator('.plays[open]').count(), 0)
+            await page.locator('.watch-door').focus()
+            await press(page, BOTTOM)
+            await page.locator('[aria-label="Watch Alien"]:enabled').focus()
+            await press(page, BOTTOM)
+            await page.waitForSelector('#watch:not([hidden])')
+            await press(page, DOWN)
+            assert.ok(await page.evaluate(() => document.activeElement?.closest('#watch') !== null), 'along the bar')
+            await press(page, RIGHT_FACE)
+            await page.waitForSelector('#home:not([hidden])')
             await press(page, START)
             await page.waitForSelector('#home', { state: 'hidden' })
             await page.context().close()

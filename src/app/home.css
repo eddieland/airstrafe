@@ -211,6 +211,53 @@ html[data-hand='gamepad'] :is(#home, #corners, .sheet, #pause) :focus {
     height: 20px;
 }
 
+/* To somebody new. It goes away once they have watched or played. */
+#home .line.offer {
+    text-decoration: underline;
+    text-decoration-color: rgb(246 234 217 / 45%);
+    text-underline-offset: 5px;
+}
+
+.offer svg {
+    display: none;
+}
+
+.both {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    max-width: 420px;
+}
+
+#home .watch-door {
+    display: grid;
+    flex: none;
+    gap: 1px;
+    width: 88px;
+    margin-top: 6px;
+    border: 1px solid rgb(246 234 217 / 45%);
+    border-radius: 22px;
+    background: rgb(6 16 26 / 62%);
+    font-size: 16px;
+    font-weight: 600;
+    place-content: center;
+    place-items: center;
+}
+
+#home .watch-door:hover {
+    border-color: var(--warm);
+}
+
+.watch-door svg {
+    width: 28px;
+    height: 28px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+}
+
 #home .line:hover {
     color: var(--warm);
 }
@@ -478,8 +525,13 @@ html[data-hand='gamepad'] :is(#home, #corners, .sheet, #pause) :focus {
     scrollbar-width: none;
 }
 
+.modes[hidden] {
+    display: none;
+}
+
 .modes .option {
-    flex: 0 0 142px;
+    /* A narrow phone still shows that there is more to the side. */
+    flex: 0 0 clamp(120px, 37vw, 142px);
 }
 
 .board ol {
@@ -492,87 +544,83 @@ html[data-hand='gamepad'] :is(#home, #corners, .sheet, #pause) :focus {
     border-top: 1px solid rgb(246 234 217 / 14%);
 }
 
-.sheet .rival {
-    display: grid;
-    grid-template-columns: 1fr 64px auto;
-    gap: 12px;
+.rival {
+    display: flex;
     align-items: center;
-    width: 100%;
-    min-height: 50px;
-    padding: 6px 2px;
-    font-size: 17px;
-    text-align: left;
+    gap: 8px;
+    min-height: 62px;
+    padding: 6px 0;
+}
+
+.rival > div {
+    flex: 1;
+    min-width: 0;
+}
+
+.rival strong,
+.rival span {
+    display: flex;
+    align-items: center;
+    gap: 0 10px;
 }
 
 .rival strong {
+    font-size: 17px;
     font-weight: 600;
 }
 
-.rival strong::before {
-    display: inline-block;
-    box-sizing: border-box;
-    width: 18px;
-    height: 18px;
-    margin-right: 12px;
-    border: 2px solid rgb(246 234 217 / 55%);
-    border-radius: 50%;
-    vertical-align: -3px;
-    content: '';
-}
-
-.rival[aria-pressed='true'] strong::before {
-    border: 6px solid var(--warm);
-}
-
-.rival em {
-    margin-left: 10px;
-    color: var(--cold);
-    font-size: 13px;
-    font-style: normal;
-    font-weight: 400;
-    white-space: nowrap;
+/* Whose ghost Play brings now. */
+.rival em.yours {
+    color: var(--warm);
 }
 
 .rival span {
-    min-width: 74px;
-    font-size: 15px;
+    flex-wrap: wrap;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
-    text-align: right;
+}
+
+.rival em {
+    color: var(--cold);
+    font-size: 13px;
+    font-style: normal;
+    white-space: nowrap;
 }
 
 .rival svg {
-    width: 64px;
-    height: 18px;
+    flex: 0 1 48px;
+    min-width: 0;
+    height: 16px;
     fill: none;
     stroke: var(--cold);
     stroke-linejoin: round;
     stroke-width: 1.5;
 }
 
-.rival-more {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 0 2px 12px 32px;
-}
-
-.rival-more p {
-    margin: 0;
-    font-size: 14px;
-    opacity: 0.85;
-}
-
-.sheet .watch {
+.sheet :is(.watch, .race) {
     flex: none;
+    min-width: 68px;
     min-height: 44px;
-    padding: 0 16px;
+    padding: 0 12px;
     border: 1px solid var(--line);
     border-radius: 12px;
 }
 
-.sheet .watch:hover {
+.sheet :is(.watch, .race):hover {
     border-color: var(--warm);
+}
+
+.sheet :is(.watch, .race):disabled {
+    cursor: default;
+    opacity: 0.4;
+}
+
+/* Through the door that says Watch, the fastest run is the one press to make. */
+.plays[data-door='watch'] li:first-child .watch {
+    border-color: var(--warm);
+    background: var(--warm);
+    color: #1a0f06;
+    font-weight: 600;
 }
 
 .help,

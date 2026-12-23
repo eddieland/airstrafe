@@ -66,14 +66,15 @@ npm run film -- /tmp/film "course=long-water&preset=easy" --watch Alien --desk -
 ![The first screen on a phone](shots/home.jpg)
 
 The place you play in is the menu. It moves behind the words, a swipe goes to the next one, and **Play** starts what
-you played last. The first time that is First Light on Easy. **The first screen never gets another row.** What is new
-goes on the end of a list, and the list is behind one of the doors that are there:
+you played last. The first time that is First Light on Easy. **Watch**, beside it, shows somebody else's run, and until
+somebody new has watched or played one, the line over Play offers that. **The first screen never gets another row.**
+What is new goes on the end of a list, and the list is behind one of the doors that are there:
 
 | New                      | Goes in                            | Where a player meets it                            |
 | ------------------------ | ---------------------------------- | -------------------------------------------------- |
 | Course                   | `PLACES` in `src/app/lists.ts`     | One more place to swipe to, one more dot           |
 | Mode                     | `MODES` in `src/app/lists.ts`      | One more card, sideways, behind the line over Play |
-| Rival                    | `PEOPLE` in `src/ladder/people.ts` | One more row in that same sheet, which scrolls     |
+| Rival                    | `PEOPLE` in `src/ladder/people.ts` | One more row behind Watch and behind that line        |
 | Physics                  | `PHYSICS` in `src/app/lists.ts`    | One more choice in the settings                    |
 | Control or other setting | `src/app/settings-sheet.ts`        | In the settings, with a default nobody must touch  |
 | News                     | A pull request's title             | The message of the day                             |
@@ -84,6 +85,35 @@ goes on the end of a list, and the list is behind one of the doors that are ther
   in the line under them. The code, the address and the tables here keep the old ones.
 - What is chosen is kept in the browser, a preset by its name: a better Easy reaches everybody who plays Easy.
 - What fits none of these lists is a reason to think the screen through again, not to add to it.
+
+## Watching
+
+![Watching Alien on First Light, on a phone](shots/watching.jpg)
+
+Two presses from the first screen, on any course: **Watch**, then a name. The fastest is first and has the focus.
+Everybody who has a run has **Watch** and **Race** beside their name, you too.
+
+- While you watch, the bar says who it is, on which course and with what time. An arrow changes the surfer, another the
+  course, and **Play this course** starts it. A run that is over starts again after 4 seconds.
+- **On another course it is the same surfer,** or the fastest there if they have no run on it yet.
+- **Leave, or Esc, goes back to where you were.** A course that was only watched is not chosen. One that you go on to
+  play is.
+- **What is offered to somebody new is the bot and not the fastest.** Alien's run is the better show, but no hand can do
+  it (see below). The bot surfs at a speed a hand can follow, the hints talk while it does, and it is the ghost that goes
+  ahead of them when they press Play. Alien is one arrow away.
+- The mouse stays free, and no button plays: what is on the screen while you watch only changes what you watch.
+
+**What would teach better**, not built, in the order I would try it:
+
+1. **The surfer's keys and thumbs, drawn as they press them.** A run is a list of inputs, so they are there already, and
+   it answers what a viewer cannot see: which side is held, and that W is not touched in the air. Show it for the bot and the
+   people. Not for Alien, whose keys flicker at every step and would teach the wrong thing.
+2. **Taking over in the middle of a run.** The best teacher of the four: watch the bend three times, then surf that bend
+   and not the two ramps before it. The core can go on from any step. It needs the count that a resumed run has, the
+   surfer's speed handed over, and care that such a run is never a best time, a try on the ladder or a ghost.
+3. **Half speed, and a step back of 3 seconds.** Cheap: the picture behind the first screen already runs at half speed.
+   It helps with Alien and with gaps, less with ramps, where the rhythm is what there is to learn.
+4. **Your own last run beside theirs**, from the same start, to see where you left the line. Only after the first three.
 
 ## Pausing
 
@@ -197,10 +227,10 @@ of glass, lands beside buttons, presses later, and lets small errors be. Clean r
 
 ## The ladder
 
-![The board of First Light, with Alien's row open](shots/board.jpg)
+![The board of First Light](shots/board.jpg)
 
-Seven surfers have a board for every course and preset, behind the line over Play. It names the one just ahead of you.
-Press anybody to race them as a ghost or to watch them.
+Seven surfers have a board for every course and preset, behind Watch and behind the line over Play. It names the one
+just ahead of you.
 
 - **Each is a person:** reaction, aim, turning speed, key timing, choice of line, how far they look ahead, how soon they
   are over a mistake, and how calm they stay near a record. Each also has a style and a mistake of their own. Pip holds

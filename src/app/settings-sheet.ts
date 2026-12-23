@@ -149,12 +149,15 @@ export const createSettingsSheet = (choices: Choices, actions: SettingsActions):
 
     const note = make('p', '', 'help')
     const tuned = make('p', 'Changed below. Choose one again to undo it.', 'help tuned')
-    const changed = (): void => {
+    const explain = (): void => {
         const settings = settingsOf(choices)
         const { wallMs, stepMs } = steppingOf(settings)
         const slow = stepMs < wallMs - 1e-6 ? `, in ${Math.round((1 - stepMs / wallMs) * 100)}% slow motion` : ''
         note.textContent = `The physics steps ${(1000 / wallMs).toFixed(0)} times a second${slow}. A best time counts only for the exact physics it was made with.`
         tuned.hidden = !isTuned(settings)
+    }
+    const changed = (): void => {
+        explain()
         actions.chose()
     }
 
@@ -168,6 +171,7 @@ export const createSettingsSheet = (choices: Choices, actions: SettingsActions):
                 makeOption('Skis', 'The hills have a physics of their own.', true, () => {
                     choices.ski = clonePreset('ski')
                     draw()
+                    actions.chose()
                 }),
             )
         } else {
@@ -176,6 +180,7 @@ export const createSettingsSheet = (choices: Choices, actions: SettingsActions):
                     makeOption(name, about, settings.preset === id, () => {
                         choices.surf = clonePreset(id)
                         draw()
+                        actions.chose()
                     }),
                 )
             }
@@ -267,6 +272,8 @@ export const createSettingsSheet = (choices: Choices, actions: SettingsActions):
         const parts = [drawControls()]
         if (!actions.inRun()) {
             parts.push(drawPhysics(), drawFine())
+        } else {
+            parts.push(make('p', 'How the game moves can change once you have left this run.', 'help'))
         }
         const { activeElement } = document
         const held = activeElement?.closest('.sheet-body') ? activeElement.querySelector('strong')?.textContent : null
@@ -278,7 +285,7 @@ export const createSettingsSheet = (choices: Choices, actions: SettingsActions):
             )
             again?.focus({ preventScroll: true })
         }
-        changed()
+        explain()
     }
 
     return {
