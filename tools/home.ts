@@ -4,6 +4,7 @@
  * name has that in it. `--shots <folder>` keeps pictures. CI runs it.
  */
 import assert from 'node:assert/strict'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -49,13 +50,17 @@ const SCREENS: Screen[] = [
     { name: 'low window', width: 1100, height: 420, desk: true },
 ]
 
+/** What the case that runs has open. */
+const opened = new AsyncLocalStorage<BrowserContext[]>()
 const open = async (screen: Screen, before?: (context: BrowserContext) => Promise<void>): Promise<Page> => {
     const phone = screen.desk !== true
     const { width, height } = screen
     const context = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone })
+    opened.getStore()?.push(context)
     await before?.(context)
     const page = await context.newPage()
-    page.setDefaultTimeout(20_000)
+    // A slow machine draws one frame a second of the largest screens, and a run needs dozens to get anywhere.
+    page.setDefaultTimeout(60_000)
     page.on('pageerror', (error) => failed.push(`${screen.name}: ${error.message}`))
     if (phone) {
         await page.addInitScript(likeAnIphone)
@@ -643,11 +648,15 @@ await Promise.all(
     Array.from({ length: 4 }, async () => {
         for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
             const [name, play] = next
+            const contexts: BrowserContext[] = []
             try {
-                await play()
+                await opened.run(contexts, play)
                 process.stdout.write(`${name}\n`)
             } catch (error) {
                 failed.push(`${name}: ${error instanceof Error ? error.message : String(error)}`)
+            } finally {
+                // Left open it would go on drawing, and slow down every test after it.
+                await Promise.all(contexts.map((context) => context.close()))
             }
         }
     }),
