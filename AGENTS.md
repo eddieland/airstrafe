@@ -72,6 +72,9 @@ quote a speed from them.
 - **An emulated iPhone is Chrome, and has what an iPhone lacks.** `document.pointerLockElement` is `undefined` there and
   not `null`, and a call to `exitPointerLock` threw: every pause froze the game, and every test passed. Ask whether a
   function exists before you call it, and add what else is missing to `tools/without.ts`.
+- **A test can be too fast.** For 0.4 s after a screen changes, the game ignores a press where the last one was: it takes
+  it for a double press. A test that presses there has to wait that out, or it fails only where drawing is quick. Close
+  a failed test's page too: it goes on drawing and slows down every test after it.
 - There is no linter or formatter. Match the file you are in: 4 spaces, single quotes, no semicolons; relative imports
   end in `.ts`.
 
