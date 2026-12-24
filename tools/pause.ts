@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { chromium } from 'playwright'
-import type { Page } from 'playwright'
+import type { BrowserContext, Page } from 'playwright'
 import { createServer } from 'vite'
 
 import { likeAnIphone, withTwoThumbs } from './without.ts'
@@ -314,13 +314,8 @@ const where = (page: Page): Promise<string> =>
         ['.clock', '.speed'].map((part) => document.querySelector(part)?.textContent).join(' s, at speed '),
     )
 
-const play = async ({ name, on, first, stop, back, out, holds }: Case): Promise<void> => {
+const playIn = async (context: BrowserContext, { name, on, first, stop, back, out, holds }: Case): Promise<void> => {
     const phone = on === 'phone'
-    const context = await browser.newContext({
-        viewport: phone ? { width: 375, height: 553 } : { width: 640, height: 400 },
-        isMobile: phone,
-        hasTouch: phone,
-    })
     const page = await context.newPage()
     page.setDefaultTimeout(20_000)
     const wrong: string[] = []
@@ -358,7 +353,8 @@ const play = async ({ name, on, first, stop, back, out, holds }: Case): Promise<
     await stop(page)
     await page.waitForSelector(`${RESUME}:visible`)
     const stopped = await where(page)
-    await page.waitForTimeout(300)
+    // Longer than SETTLED_MS in main.ts: until then the game takes a press where the pause button was for a double press.
+    await page.waitForTimeout(500)
     assert.equal(await where(page), stopped, 'it stands still')
     const seen = await page.locator(RESUME).evaluate((button) => {
         const { left, top, width, height } = button.getBoundingClientRect()
@@ -419,8 +415,21 @@ const play = async ({ name, on, first, stop, back, out, holds }: Case): Promise<
     }
     await out?.(page)
     assert.deepEqual(wrong, [])
-    await context.close()
     process.stdout.write(`${on}: ${name}\n`)
+}
+const play = async (one: Case): Promise<void> => {
+    const phone = one.on === 'phone'
+    const context = await browser.newContext({
+        viewport: phone ? { width: 375, height: 553 } : { width: 640, height: 400 },
+        isMobile: phone,
+        hasTouch: phone,
+    })
+    try {
+        await playIn(context, one)
+    } finally {
+        // Also after a failure: a page left open goes on drawing, and the cases after it time out one by one.
+        await context.close()
+    }
 }
 
 const waiting = CASES.filter(({ name, on }) => `${on}: ${name}`.includes(only))
