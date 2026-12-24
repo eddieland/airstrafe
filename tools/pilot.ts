@@ -3,6 +3,9 @@ import type { Page } from 'playwright'
 /**
  * Finishes runs for a test, in the player's place: from here on the page's own bot steers and holds the keys, and the
  * game takes it for the player. Nobody can do that with made-up touches on a machine that draws a few frames a second.
+ *
+ * A run that was taken over goes on with an expert: from some places in the middle of Long Water a beginner never gets
+ * home, but rocks to and fro on a ramp until the test gives up.
  */
 export const finishAs = async (page: Page, skill: 'beginner' | 'regular' | 'expert' = 'expert', seed = 3): Promise<void> => {
     await page.route('**/src/app/main.ts*', async (route) => {
@@ -15,9 +18,11 @@ export const finishAs = async (page: Page, skill: 'beginner' | 'regular' | 'expe
         }
         const body = `${text.replace(asked, 'session.bot?.(run) ?? pilot(run) ?? {')}
 let pilotBot = null
+let piloted = null
 function pilot(run) {
-    if (pilotBot === null || run.tick === 0) {
-        pilotBot = makeBot(session.settings, '${skill}', ${seed})
+    if (piloted !== run) {
+        piloted = run
+        pilotBot = makeBot(session.settings, run.tick === 0 ? '${skill}' : 'expert', ${seed})
     }
     return pilotBot(run)
 }`
