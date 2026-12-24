@@ -18,7 +18,7 @@ npm run ladder -- --course first-light   # the same for the people on the ladder
 npm run shots -- board             # one picture, taken again into shots/, which is committed
 npm run phone -- small-iphone      # plays on emulated phones with that in their name; --shots <folder> keeps pictures
 npm run home                       # the first screen on eight screens, now and grown, under a minute; CI runs it too
-npm run finish                     # the end of a run on six screens and with every hand, about three minutes; CI runs it too
+npm run finish                     # the end of a run on six screens and with every hand, about two minutes; CI runs it too
 npm run frames -- watching         # what a frame costs the page, for before and after; watching, surfing or finish
 npm run pause                      # every way to pause and to go on, about a minute; CI runs it too
 ```
