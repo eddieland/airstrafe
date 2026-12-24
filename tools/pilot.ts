@@ -6,7 +6,8 @@ import type { Page } from 'playwright'
  */
 export const finishAs = async (page: Page, skill: 'beginner' | 'regular' | 'expert' = 'expert', seed = 3): Promise<void> => {
     await page.route('**/src/app/main.ts*', async (route) => {
-        const response = await route.fetch()
+        // The server hangs up on a quiet connection, sometimes just as this asks on it.
+        const response = await route.fetch({ maxRetries: 3 })
         const text = await response.text()
         const asked = 'session.bot?.(run) ?? {'
         if (!text.includes(asked)) {

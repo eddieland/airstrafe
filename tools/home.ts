@@ -101,7 +101,8 @@ const running = async (page: Page): Promise<void> => {
 const grow = async (context: BrowserContext): Promise<void> => {
     const add = async (file: string, more: string): Promise<void> => {
         await context.route(`**/src/${file}*`, async (route) => {
-            const response = await route.fetch()
+            // The server hangs up on a quiet connection, sometimes just as this asks on it.
+            const response = await route.fetch({ maxRetries: 3 })
             await route.fulfill({ response, body: `${await response.text()}\n${more}` })
         })
     }
