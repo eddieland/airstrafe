@@ -23,3 +23,22 @@ function pilot(run) {
         await route.fulfill({ response, body })
     })
 }
+
+/**
+ * A run of forty seconds in a few: while `globalThis.hurries` is true, every frame is a ninth of a second to the game.
+ * It counts at most that much for one frame anyway, on a slow machine.
+ */
+export const hurry = (page: Page): Promise<unknown> =>
+    page.addInitScript(() => {
+        let ahead = 0
+        const now = performance.now.bind(performance)
+        const real = requestAnimationFrame.bind(globalThis)
+        performance.now = () => now() + ahead
+        globalThis.requestAnimationFrame = (callback) =>
+            real(() => {
+                if (Reflect.get(globalThis, 'hurries') === true) {
+                    ahead += 100
+                }
+                callback(performance.now())
+            })
+    })

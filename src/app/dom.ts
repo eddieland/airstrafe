@@ -16,6 +16,25 @@ export const makeButton = (text: string, className: string, act: () => void): HT
     return button
 }
 
+/** A button on a screen that comes over a run: the thumb that was playing may still be down. */
+export const makeTapButton = (text: string, className: string, act: () => void): HTMLButtonElement => {
+    const button = makeButton(text, className, act)
+    // A second finger makes no click.
+    button.addEventListener('touchend', (event) => {
+        const lifted = event.changedTouches[0]
+        const { left, right, top, bottom } = button.getBoundingClientRect()
+        if (lifted === undefined || !event.cancelable) {
+            return
+        }
+        event.preventDefault()
+        const { clientX: x, clientY: y } = lifted
+        if (x >= left && x <= right && y >= top && y <= bottom) {
+            act()
+        }
+    })
+    return button
+}
+
 /** An icon needs words too: for a screen reader, and for a mouse that rests on it. */
 export const makeIconButton = (path: string, label: string, className: string, act: () => void): HTMLButtonElement => {
     const button = makeButton('', className, act)

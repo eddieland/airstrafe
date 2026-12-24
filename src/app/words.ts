@@ -144,13 +144,6 @@ export const noteText = (hand: Hand, { note, key }: Saying): string => {
     }[note]
 }
 
-export const AGAIN: Record<Hand, string> = {
-    keys: 'R to go again',
-    touch: 'RESTART to go again',
-    thumb: 'RESTART to go again',
-    gamepad: 'Top button to go again',
-}
-
 export const helpFor = (hand: Hand, skiing: boolean): string => {
     if (hand === 'touch') {
         return skiing

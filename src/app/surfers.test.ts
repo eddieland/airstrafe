@@ -10,6 +10,7 @@ const row = (id: PersonId | null, timeMs: number | null, busy = false): Row => (
     name: id ?? 'You',
     about: '',
     timeMs,
+    splitsMs: [],
     curve: [],
     busy,
 })

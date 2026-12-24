@@ -18,6 +18,8 @@ export interface Row {
     name: string
     about: string
     timeMs: number | null
+    /** The clock at each checkpoint of that run. */
+    splitsMs: number[]
     /** Best time after each try, oldest first. */
     curve: number[]
     /** Still practicing: this row can change in a moment. */
@@ -185,12 +187,13 @@ export const createRivals = (tell: () => void): Rivals => {
                     name: person.name,
                     about: person.about,
                     timeMs: bestOf(tries)?.timeMs ?? null,
+                    splitsMs: bestOf(tries)?.splitsMs ?? [],
                     curve: falling(tries),
                     busy: comes || (person.id !== 'alien' && tries.length < triesUpTo(runsOf(person, course)).length),
                 },
             ]
         })
-        all.push({ id: null, name: 'You', about: '', timeMs: mine?.timeMs ?? null, curve: [], busy: false })
+        all.push({ id: null, name: 'You', about: '', timeMs: mine?.timeMs ?? null, splitsMs: mine?.splitsMs ?? [], curve: [], busy: false })
         const rank = ({ id, timeMs }: Row): number => timeMs ?? (id === 'alien' ? 0 : Infinity)
         return all.toSorted((a, b) => rank(a) - rank(b) || 0)
     }

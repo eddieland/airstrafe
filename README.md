@@ -131,6 +131,37 @@ What a later session needs to know:
    first because it teaches the hands and not the eyes.
 2. **Your own last run beside theirs**, from the same start, to see where you left the line.
 
+## The finish
+
+![The end of a run on First Light, on a phone](shots/finish.jpg)
+
+Over the line the run glides to rest, and the screen says how it went. Like the first screen it has a fixed number of
+parts, and **it never gets another row**:
+
+- **Your time, against your best and against whoever you raced.** Without a race it is against whoever is just ahead of
+  you on the board. With lights to collect it is how many you got.
+- **The one spot that cost you the most,** on a map of the course, and who took it better. A press shows them there and
+  nowhere else, from just before it to just after it, again and again, with their hands and **Take over here**. Leave
+  comes back to your finish. When nobody was faster, the spot is not there.
+- **Again**, the largest thing on the screen. So do Enter, R, and the bottom or top button of a controller.
+- **Ramp by ramp** (or Gate by gate) is the door to everything else: each time, each fall, who was faster by how much,
+  and **Watch** at each. What a later session has to say about a run goes in there. **Leave** is the way home.
+
+What a later session needs to know:
+
+- `src/app/arrival.ts` works out what the screen says, without a screen, and `src/app/finish.ts` shows it. `arrive` in
+  `src/app/main.ts` keeps the best and picks who to compare with: the rival you raced, then whoever is just ahead, then
+  your own best. The first of them who was faster over the whole course is the one to watch.
+- **A press, a key or a stick in the first 0.6 s does nothing.** It is the hand that was still surfing.
+- **The bot to race, to be compared with and to watch is one run:** its first clean one (`botRun`). Some of its others
+  fall, on Source at the very ramp where it should show how it is done.
+- Watching one ramp plays the run up to it at once and unseen (`rewind`), because a ghost is a list of inputs.
+- A run that was taken over has a finish too, and says that it is not kept.
+- `npm run finish` plays it on six screens, with a thumb, a mouse and a controller. The page's own bot surfs in the
+  player's place, nine times as fast (`tools/pilot.ts`).
+- **What it costs:** nothing that can be told from the noise. With the processor slowed four times, a frame of the
+  finish took the page 4.8 to 6.1 ms of script after it and 5.3 to 6.7 ms before (`npm run frames -- finish`).
+
 ## Pausing
 
 The run stands still when you pause it, turn the phone, go to another app, tab or window, get a notification that covers
