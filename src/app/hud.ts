@@ -11,6 +11,8 @@ export interface HudState {
     watching: string | null
     /** What there is to say about them, while they get going. */
     about: string
+    /** The one thing to notice about them now, or ''. Null in a picture, where the bot says the hints. */
+    note: string | null
     ghost: string
     hand: Hand
     /** It walks off the start by itself. */
@@ -182,15 +184,14 @@ export const createHud = (root: HTMLElement): Hud => {
             clock.textContent = clockText(run.timeMs)
             clock.dataset['note'] = isBot ? `watching ${watching}` : ghost && `ghost: ${ghost}`
             speed.textContent = Math.hypot(v.x, v.z).toFixed(0)
-            // Somebody from the board does it their way, which the hints would only argue with.
-            const hinted = watching === null || watching === THE_BOT
             const ready = countIn > 0 ? readyKey(run) : 0
-            const theirs = isBot && run.timeMs < ABOUT_SHOWN_MS ? state.about : ''
+            // The hints tell a player what to press. Over somebody else's run there is a word about them, or a note.
+            const theirs = state.note || (run.timeMs < ABOUT_SHOWN_MS ? state.about : '')
             hint.textContent =
-                countIn > 0 ? readyHint(hand, ready) : theirs !== '' || !hinted ? theirs : hintFor(run, state)
+                countIn > 0 ? readyHint(hand, ready) : state.note !== null ? theirs : hintFor(run, state)
             count.textContent = countIn > 0 ? String(countIn) : ''
-            // Whoever only watches has the time of the finish on the screen already.
-            split.hidden = performance.now() > splitUntil || (isBot && run.phase === 'finished')
+            // Whoever only watches races nobody, and it would lie under the note.
+            split.hidden = performance.now() > splitUntil || state.note !== null
             pad.hidden = isBot || hand !== 'keys'
             for (const { lamp, bit } of lamps) {
                 lamp.className = (keys & bit) === 0 ? '' : 'on'

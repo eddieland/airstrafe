@@ -1,5 +1,6 @@
 import type { Course } from '../core/course.ts'
 import { JET, LEFT, SKI } from '../core/move.ts'
+import type { Note } from './lesson.ts'
 
 /** What the player steers with. `thumb` is touch with one thumb, where the game picks the strafe side. */
 export type Hand = 'keys' | 'touch' | 'thumb' | 'gamepad'
@@ -111,6 +112,27 @@ export const holdWord = (hand: Hand, key: number): string => {
         thumb: '',
         gamepad: isLeft ? 'Left stick left' : 'Left stick right',
     }[hand]
+}
+
+/** The one thing to notice while somebody else surfs, and why it works. `key` is the strafe key they hold. */
+export const noteText = (hand: Hand, note: Note, key: number): string => {
+    const isLeft = key === LEFT
+    if (note === 'press') {
+        return {
+            keys: `W is let go. ${isLeft ? 'A' : 'D'} presses you against the ramp, and that holds you up.`,
+            touch: `${isLeft ? 'LEFT' : 'RIGHT'} presses you against the ramp, and that holds you up.`,
+            thumb: 'The game presses you against the ramp. That holds you up, so you only have to look.',
+            gamepad: 'The left stick presses you against the ramp, and that holds you up.',
+        }[hand]
+    }
+    if (note === 'jet') {
+        return 'The jet is for the way up. Let go at the top, so that it fills again.'
+    }
+    return {
+        land: 'Look where you want to land. In the air you go where you look.',
+        bend: 'The ramp bends. Turn with it, and no faster than it does.',
+        glide: 'Skis have no friction: every slope down turns into speed.',
+    }[note]
 }
 
 export const AGAIN: Record<Hand, string> = {

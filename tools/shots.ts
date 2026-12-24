@@ -52,8 +52,8 @@ const take = async ([name, query]: [string, string]): Promise<void> => {
     await page.waitForSelector('html[data-ready="1"]', { timeout: 60_000 })
     if (name === 'watching') {
         await page.tap('.watch-door')
-        await page.tap('[aria-label="Watch Alien"]:enabled')
-        await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 2.4)
+        await page.tap('[aria-label="Watch the bot"]')
+        await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 1.6)
     }
     if (name === 'board') {
         await page.click('.watch-door')

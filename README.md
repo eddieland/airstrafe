@@ -39,6 +39,7 @@ npm run phone -- --shots /tmp/phone
 npm run home -- --shots /tmp/home
 npm run ladder -- --course first-light
 npm run alien -- --course first-light --preset cs16 --minutes 5
+npm run frames -- watching
 npm run film -- /tmp/film "course=long-water&preset=easy" --watch Alien --desk --size 1280x720 --to 35
 ```
 
@@ -88,32 +89,47 @@ What is new goes on the end of a list, and the list is behind one of the doors t
 
 ## Watching
 
-![Watching Alien on First Light, on a phone](shots/watching.jpg)
+![Watching the bot on First Light, on a phone, with its hands and what to notice](shots/watching.jpg)
 
 Two presses from the first screen, on any course: **Watch**, then a name. The fastest is first and has the focus.
 Everybody who has a run has **Watch** and **Race** beside their name, you too.
 
 - While you watch, the bar says who it is, on which course and with what time. An arrow changes the surfer, another the
   course, and **Play this course** starts it. A run that is over starts again after 4 seconds.
+- **You see their hands,** as yours would be: thumbs on the real button layout, keys and a mouse, or two sticks. With one
+  thumb the sides are dashed, because the game holds them. The thumb slides as far as yours would have to.
+- **Two or three notes a course say why it works,** when it happens: what holds you up on the first ramp, where to look
+  before the first gap, how fast to turn in the first real bend. On skis it is the glide and the jet.
+- **The hand in the corner takes all of it away,** and it stays away until it is pressed again.
+- **Take over here** hands you the run in the middle, after a count of three. They go on as the ghost, and Restart comes
+  back to the same moment. Before the start line and after the finish it plays the whole course.
 - **On another course it is the same surfer,** or the fastest there if they have no run on it yet.
-- **Leave, or Esc, goes back to where you were.** A course that was only watched is not chosen. One that you go on to
-  play is.
+- **Leave, or Esc, goes back to where you were.** A course that was only watched, or taken over in, is not chosen. One
+  that you go on to play is.
 - **What is offered to somebody new is the bot and not the fastest.** Alien's run is the better show, but no hand can do
-  it (see below). The bot surfs at a speed a hand can follow, the hints talk while it does, and it is the ghost that goes
-  ahead of them when they press Play. Alien is one arrow away.
-- The mouse stays free, and no button plays: what is on the screen while you watch only changes what you watch.
+  it (see below). The bot surfs at a speed a hand can follow, and it is the ghost that goes ahead of them when they press
+  Play. Alien is one arrow away.
+- The mouse stays free, and no button plays: what is on the screen while you watch only changes what you watch, until you
+  take over.
 
-**What would teach better**, not built, in the order I would try it:
+What a later session needs to know:
 
-1. **The surfer's keys and thumbs, drawn as they press them.** A run is a list of inputs, so they are there already, and
-   it answers what a viewer cannot see: which side is held, and that W is not touched in the air. Show it for the bot and the
-   people. Not for Alien, whose keys flicker at every step and would teach the wrong thing.
-2. **Taking over in the middle of a run.** The best teacher of the four: watch the bend three times, then surf that bend
-   and not the two ramps before it. The core can go on from any step. It needs the count that a resumed run has, the
-   surfer's speed handed over, and care that such a run is never a best time, a try on the ladder or a ghost.
-3. **Half speed, and a step back of 3 seconds.** Cheap: the picture behind the first screen already runs at half speed.
-   It helps with Alien and with gaps, less with ramps, where the rhythm is what there is to learn.
-4. **Your own last run beside theirs**, from the same start, to see where you left the line. Only after the first three.
+- `src/app/lesson.ts` reads the hands and picks the notes, without a screen, and `src/app/words.ts` says them.
+  `src/app/shown-hands.ts` draws. A new course gets the same notes from its line and needs nothing of its own.
+- **Alien's hands are not shown.** Its keys change 27 to 93 times a second, against one change in 2 or 3 seconds for the
+  bot. A key counts as held once it has stayed so for 90 ms, which takes the flicker out of the others.
+- **A run that was taken over is kept nowhere:** no best time, no practice for the people on the ladder, no ghost.
+  `session.from` in `src/app/main.ts` marks it. A copied run goes on to the last bit as the first would have
+  (`src/app/moment.ts`, with a test on a run of Alien's).
+- **What it costs:** nothing that can be told from the noise. With the processor slowed four times, a frame of
+  watching took the page 7.4 to 8.8 ms of script after it and 7.1 to 9.0 ms before (`npm run frames`).
+
+**Not built, in the order I would try it:**
+
+1. **Half speed, and a step back of 3 seconds.** Cheap: the picture behind the first screen already runs at half speed.
+   It helps with Alien and with gaps, less with ramps, where the rhythm is what there is to learn. Taking over was built
+   first because it teaches the hands and not the eyes.
+2. **Your own last run beside theirs**, from the same start, to see where you left the line.
 
 ## Pausing
 

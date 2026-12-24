@@ -83,6 +83,10 @@ const title = (page: Page): Promise<string> => page.locator('#home h1').innerTex
 const line = (page: Page): Promise<string> => page.locator('.line').innerText()
 /** Who is watched, and where. */
 const watched = (page: Page): Promise<string[]> => page.locator('.step strong').allInnerTexts()
+const clock = async (page: Page): Promise<number> => Number(await page.locator('.clock').textContent())
+const clockPast = async (page: Page, seconds: number): Promise<void> => {
+    await page.waitForFunction((least) => Number(document.querySelector('.clock')?.textContent) > least, seconds)
+}
 const running = async (page: Page): Promise<void> => {
     await page.waitForSelector('#home', { state: 'hidden' })
     await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 0.3)
@@ -184,8 +188,15 @@ const fits = async (screen: Screen): Promise<void> => {
     await later.locator('.watch-door').click()
     await later.locator('[aria-label="Watch Alien"]:enabled').click()
     await later.waitForSelector('#watch:not([hidden])')
-    allInside(await boxes(later, '#watch :is(button, strong, span)'), screen)
+    allInside(await boxes(later, '#watch :is(button:not([hidden]), strong, span)'), screen)
     await shot(later, `${screen.name} watching`)
+    // The bot's hands, and the longest of the notes: on the bar, clear of it and of each other.
+    await later.locator('[aria-label="The surfer before"]').click()
+    await later.waitForSelector('[data-note="watching the bot"]')
+    await later.waitForFunction(() => /holds you up/u.test(document.querySelector('.hint')?.textContent ?? ''))
+    const hands = '#shown-hands > :is(.touch-button:not(.tapped), .shown-caps), #hud .hint, .step, .watch-both, #watch > button'
+    allInside(await boxes(later, hands), screen)
+    await shot(later, `${screen.name} hands`)
     await later.context().close()
 }
 
@@ -230,7 +241,7 @@ const press = async (page: Page, ...buttons: number[]): Promise<void> => {
         }
     }
 }
-const [BOTTOM, RIGHT_FACE, START, UP, DOWN, RIGHT] = [0, 1, 9, 12, 13, 15]
+const [BOTTOM, RIGHT_FACE, START, UP, DOWN, LEFT_PAD, RIGHT] = [0, 1, 9, 12, 13, 14, 15]
 
 const CASES: [string, () => Promise<void>][] = [
     ...SCREENS.map((screen): [string, () => Promise<void>] => [screen.name, () => fits(screen)]),
@@ -343,6 +354,99 @@ const CASES: [string, () => Promise<void>][] = [
             await page.waitForSelector('html[data-ready="1"]')
             assert.equal(await title(page), 'Long Water', 'played is chosen')
             assert.doesNotMatch(await line(page), /First time/u)
+            await page.context().close()
+        },
+    ],
+    [
+        'one tap takes the hands and the words away, for good, and Alien has none to show',
+        async () => {
+            const page = await open(PHONE)
+            await page.tap('.line')
+            await page.waitForSelector('#shown-hands:not([hidden]) .touch-button.on')
+            await page.waitForFunction(() => /holds you up/u.test(document.querySelector('.hint')?.textContent ?? ''))
+            await page.tap('.watch-help')
+            await page.waitForSelector('#shown-hands', { state: 'hidden' })
+            await page.waitForFunction(() => document.querySelector('.hint')?.textContent === '')
+            await page.tap('.watch-leave')
+            await page.reload()
+            await page.waitForSelector('html[data-ready="1"]')
+            await page.tap('.watch-door')
+            await page.locator('[aria-label="Watch the bot"]').tap()
+            await page.waitForSelector('.watch-help[aria-pressed="false"]')
+            assert.ok(await page.locator('#shown-hands').isHidden(), 'it stays off')
+            await page.tap('.watch-help')
+            await page.waitForSelector('#shown-hands:not([hidden])')
+            // Round to the first one from the last.
+            await page.tap('[aria-label="The next surfer"]')
+            await page.waitForSelector('[data-note="watching Alien"]')
+            assert.ok(await page.locator('#shown-hands').isHidden())
+            assert.ok(await page.locator('.watch-help').isHidden())
+            await page.context().close()
+        },
+    ],
+    [
+        'taking over on a phone: from where they were, as often as one likes, and it counts for nothing',
+        async () => {
+            const page = await open(PHONE)
+            await page.tap('.line')
+            await page.waitForSelector('[data-note="watching the bot"]')
+            await page.tap('[aria-label="The next course"]')
+            await page.waitForFunction(() => document.querySelectorAll('.step strong')[1]?.textContent === 'Long Water')
+            // On the ramp, with the speed that brought them there.
+            await clockPast(page, 2)
+            await page.tap('.watch-take')
+            await page.waitForSelector('.count-in:not(:empty)')
+            const from = await clock(page)
+            assert.ok(from >= 2)
+            await page.waitForSelector('[data-note="ghost: the bot"]')
+            await page.waitForSelector('[data-button="jump"]')
+            await clockPast(page, from)
+            await page.waitForFunction(() => document.querySelector('.count-in')?.textContent === '')
+            await page.tap('[data-button="menu"]', { force: true })
+            await page.waitForSelector('#pause:not([hidden])')
+            await page.tap('.pause-others :text("Restart")')
+            await page.waitForSelector('.count-in:not(:empty)')
+            assert.equal(await clock(page), from, 'back to the same moment')
+            await clockPast(page, from + 0.3)
+            await page.tap('[data-button="menu"]', { force: true })
+            await page.tap('.pause-others :text("Leave")')
+            assert.equal(await title(page), 'First Light', 'taking over somewhere does not choose the place')
+            const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }))
+            assert.doesNotMatch(kept, /inputs/u, 'no best run')
+            assert.doesNotMatch(kept, /long-water\\+":[1-9]/u, 'no practice for the others')
+            await page.context().close()
+        },
+    ],
+    [
+        'taking over with keys and with a controller',
+        async () => {
+            const page = await open(DESK)
+            await page.click('.watch-door')
+            await page.locator('[aria-label="Watch the bot"]').click()
+            await clockPast(page, 1)
+            await page.waitForSelector('.shown-caps b.on')
+            await page.click('.watch-take')
+            await page.waitForSelector('.count-in:not(:empty)')
+            await page.waitForFunction(() => document.pointerLockElement !== null)
+            const from = await clock(page)
+            await clockPast(page, from)
+            await page.keyboard.press('KeyR')
+            await page.waitForSelector('.count-in:not(:empty)')
+            assert.equal(await clock(page), from)
+            await page.keyboard.press('Escape')
+            await page.click('.pause-others :text("Leave")')
+            await plug(page)
+            await press(page, RIGHT, LEFT_PAD)
+            for (const button of ['.watch-door', '[aria-label="Watch the bot"]']) {
+                await page.locator(button).focus()
+                await press(page, BOTTOM)
+            }
+            await clockPast(page, 1)
+            await page.waitForSelector('.shown-stick i.on')
+            await page.locator('.watch-take').focus()
+            await press(page, BOTTOM)
+            await page.waitForSelector('.count-in:not(:empty)')
+            await page.waitForSelector('#watch', { state: 'hidden' })
             await page.context().close()
         },
     ],

@@ -18,6 +18,7 @@
     "ladder": "node tools/ladder.ts",
     "alien": "node tools/alien.ts",
     "film": "node tools/film.ts",
+    "frames": "node tools/frames.ts",
     "verify": "npm run check && npm run build"
   },
   "dependencies": {

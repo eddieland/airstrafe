@@ -20,7 +20,9 @@ import { make, makeIconButton } from './dom.ts'
 import { focused, layerNow, moveFocus, slide } from './focus.ts'
 import { createHome } from './home.ts'
 import { clockText, createHud, THE_BOT } from './hud.ts'
+import { createLesson } from './lesson.ts'
 import { MODES, PLACES } from './lists.ts'
+import { copyRun, restOf } from './moment.ts'
 import { makeNoticeDoor } from './notice.ts'
 import { beatAt, COUNT_IN_MS, createPauseScreen } from './pause.ts'
 import { createPlaySheet } from './play-sheet.ts'
@@ -28,6 +30,7 @@ import { createRivals } from './rivals.ts'
 import type { RivalRun, Row } from './rivals.ts'
 import { createView } from './scene.ts'
 import { createSettingsSheet } from './settings-sheet.ts'
+import { createShownHands } from './shown-hands.ts'
 import { createSound } from './sound.ts'
 import { createSparks, sparkUse } from './sparks.ts'
 import { loadSparkBest } from './spark-store.ts'
@@ -36,7 +39,7 @@ import { besideOf, BOT, fastestOf, labelOf, sameOrFastest, surfersOf, timeOf } f
 import type { Surfer } from './surfers.ts'
 import { createTouchLayer } from './touch.ts'
 import { createWatchBar } from './watch-bar.ts'
-import { AGAIN } from './words.ts'
+import { AGAIN, noteText } from './words.ts'
 import type { Hand } from './words.ts'
 
 const params = new URLSearchParams(location.search)
@@ -75,6 +78,8 @@ interface Rival extends RivalRun {
     waits: boolean
 }
 type Bot = (run: Run) => Input
+/** What the first screen has chosen, while another course is only watched or taken over in. */
+type Chosen = Pick<Choices, 'course' | 'mode'>
 
 /** Everything that belongs to the course being played. Made again when the course or a setting changes. */
 interface Session {
@@ -83,6 +88,11 @@ interface Session {
     run: Run
     step: (run: Run, input: Input) => void
     inputs: number[]
+    /**
+     * Where the player took over from whoever they watched. Every restart comes back to it, and nothing that is kept
+     * comes out of such a run: no best time, no practice for the others.
+     */
+    from: { run: Run; yaw: number; chosen: Chosen } | null
     /** The run to race: found once, then replayed from its inputs at every restart. */
     rival: Rival | null
     ghost: { run: Run; next: () => boolean } | null
@@ -139,11 +149,16 @@ const findRival = (settings: Settings): Rival | null => {
     return rival
 }
 
-const makeGhost = ({ course, settings, rival }: Pick<Session, 'course' | 'settings' | 'rival'>): Session['ghost'] => {
+const makeGhost = ({
+    course,
+    settings,
+    rival,
+    from,
+}: Pick<Session, 'course' | 'settings' | 'rival' | 'from'>): Session['ghost'] => {
     if (rival === null) {
         return null
     }
-    const run = createRun(course, settings)
+    const run = from === null ? createRun(course, settings) : copyRun(from.run)
     const next = replay(rival.inputs, createRunner(course, settings), run)
     while (rival.waits && run.phase === 'ready' && next()) {
         // Up to the line, where it waits.
@@ -166,8 +181,9 @@ const makeSession = (makeBotNow: Session['makeBot'], raced: boolean): Session =>
         run,
         step: createRunner(course, settings),
         inputs: [],
+        from: null,
         rival,
-        ghost: makeGhost({ course, settings, rival }),
+        ghost: makeGhost({ course, settings, rival, from: null }),
         bot: makeBotNow?.() ?? null,
         makeBot: makeBotNow,
         wallMs: steppingOf(settings).wallMs,
@@ -193,9 +209,14 @@ const playerOf = ({ inputs }: Pick<RivalRun, 'inputs'>): Bot => {
 }
 let session = makeSession(makeGuide, false)
 /** Who is watched, and what the first screen gets back afterwards. Null while nobody is. */
-let viewing: { who: Against; before: Pick<Choices, 'course' | 'mode'> } | null = null
+let viewing: { who: Against; chosen: Chosen } | null = null
 /** A course that is only watched is not chosen. */
-const keep = (): void => saveChoices(viewing === null ? choices : { ...choices, ...viewing.before })
+const chosenNow = (): Chosen => viewing?.chosen ?? session.from?.chosen ?? { course: choices.course, mode: choices.mode }
+const keep = (): void => saveChoices({ ...choices, ...chosenNow() })
+/** What there is to see in the hands of whoever is watched. */
+const lesson = createLesson()
+/** Alien's keys change up to ninety times a second. Drawn, they would teach the wrong thing. */
+const canShow = (): boolean => viewing !== null && viewing.who !== 'alien'
 /**
  * Whose run from the board it is. The camera then looks where they go and not where they look: Alien's view jumps
  * at every step, and nobody could watch that.
@@ -229,13 +250,16 @@ const eye = vec(0, 0, 0)
 const ghostAt = vec(0, 0, 0)
 
 const restart = (): void => {
-    session.run = createRun(session.course, session.settings)
+    const { from } = session
+    session.run = from === null ? createRun(session.course, session.settings) : copyRun(from.run)
     session.inputs = []
     session.ghost = makeGhost(session)
     session.bot = session.makeBot?.() ?? null
     counted = false
-    countInMs = 0
+    countInMs = from === null ? 0 : COUNT_IN_MS
     overMs = 0
+    // There is little to say about the bot. The others get a moment for the words about them.
+    lesson.begin(viewing?.who === 'bot' ? 900 : 3000)
     sparks.restart(session.run)
     view.clearGhost()
     hud.clear()
@@ -243,6 +267,13 @@ const restart = (): void => {
     owedMs = 0
     if (hand() !== 'keys') {
         pitch = LEVEL
+    }
+    // Where it stands until the first step.
+    Object.assign(before, session.run.mover.position)
+    Object.assign(ghostBefore, before)
+    if (from !== null) {
+        ;({ yaw } = from)
+        hands.carryOn()
     }
 }
 
@@ -310,6 +341,9 @@ const tick = (yawNow: number): void => {
     }
     record(session.inputs, input)
     session.step(run, input)
+    if (canShow() && choices.showsHow) {
+        lesson.after(run, input)
+    }
     sparks.after(run)
     if (run.placed !== null) {
         Object.assign(before, run.mover.position)
@@ -321,7 +355,9 @@ const tick = (yawNow: number): void => {
             ghost.next()
         }
     }
-    if (!counted && session.bot === null && run.timeMs > COUNTS_AFTER_MS) {
+    /** The player's own run, from the platform. */
+    const own = session.bot === null && session.from === null
+    if (!counted && own && run.timeMs > COUNTS_AFTER_MS) {
         counted = true
         rivals.playerRan(choices.course)
     }
@@ -342,8 +378,8 @@ const tick = (yawNow: number): void => {
         const timed = sparks.use() === null
         const previous = timed ? loadBest(choices.course, session.settings) : null
         const isBest = timed
-            ? session.bot === null && (previous === null || run.timeMs < previous.timeMs)
-            : sparks.finish(run, session.inputs, session.bot === null)
+            ? own && (previous === null || run.timeMs < previous.timeMs)
+            : sparks.finish(run, session.inputs, own)
         if (isBest) {
             const { settings, inputs } = session
             const { timeMs, splitsMs } = run
@@ -355,8 +391,9 @@ const tick = (yawNow: number): void => {
                 session.rival = { label: 'your best', inputs: [...inputs], splitsMs, waits: false }
             }
         }
-        const next = timed && session.bot === null ? rivals.next(choices.course, session.settings, run.timeMs) : null
-        hud.finish(run, isBest, viewing === null ? AGAIN[hand()] : '', next)
+        const next = timed && own ? rivals.next(choices.course, session.settings, run.timeMs) : null
+        const counts = session.from === null ? '' : 'Taken over, so it is not a time of yours.\n'
+        hud.finish(run, isBest, viewing === null ? counts + AGAIN[hand()] : '', next)
     }
 }
 
@@ -450,7 +487,8 @@ const showHand = (): void => {
     const visible = playing || peeking
     const watching = viewing !== null
     const over = session.run.phase === 'finished'
-    const state = JSON.stringify([now, skiing, visible, watching, over, choices.touch])
+    const shows = choices.showsHow && canShow()
+    const state = JSON.stringify([now, skiing, visible, watching, over, shows, choices.touch])
     if (state === shown) {
         return
     }
@@ -458,9 +496,10 @@ const showHand = (): void => {
     shown = state
     shownHand = now
     document.documentElement.dataset['hand'] = now
-    const { size, opacity, oneThumb } = choices.touch
+    const { size, opacity, oneThumb, dragSpeed } = choices.touch
     const buttons = visible && !watching && (now === 'touch' || now === 'thumb')
     element('pad').hidden = !visible || watching || now === 'keys'
+    shownHands.show(visible && shows ? { hand: now, skiing, size, dragSpeed } : null)
     touch.show(buttons ? { size, opacity, oneThumb, skiing, over } : null)
     if (visible && !buttons) {
         // Another hand plays, and a button nobody sees must not answer. In a pause the fingers keep theirs.
@@ -531,10 +570,16 @@ const frame = (elapsedMs: number): void => {
         ghost: ghost !== null && apart > 150 ? ghostAt : null,
     })
     const now = hand()
+    const shows = choices.showsHow && canShow()
+    if (shows) {
+        shownHands.draw(lesson.keys(), lesson.takeTurn(), elapsedMs)
+    }
+    const note = shows ? lesson.note() : null
     const wanted = hud.update(run, {
         keys: countInMs > 0 ? keysHeld(run) : sent,
         watching: session.bot === null ? null : (watched ?? THE_BOT),
         about: watchedAbout,
+        note: viewing === null ? null : note === null ? '' : noteText(now, note, lesson.keys() & (LEFT | RIGHT)),
         ghost: rival?.label ?? '',
         hand: now,
         goes: hands.goes(),
@@ -641,10 +686,9 @@ const showStage = (stage: Stage): void => {
 const goHome = (): void => {
     asked += 1
     home.wait(null)
-    if (viewing !== null) {
-        Object.assign(choices, viewing.before)
-        viewing = null
-    }
+    Object.assign(choices, chosenNow())
+    viewing = null
+    session.from = null
     showStage('home')
     lookAt()
     practice()
@@ -815,6 +859,7 @@ const sayWatched = (time: string | null = null): void => {
     const one = surfers.find(({ who }) => who === viewing?.who) ?? BOT
     watchBar.say({
         name: one.name,
+        help: canShow() ? choices.showsHow : null,
         time: time ?? (one.who === fastestOf(surfers)?.who ? `${one.time}, fastest` : one.time),
         place: PLACES.find(({ id }) => id === choices.course)?.name ?? '',
     })
@@ -840,7 +885,7 @@ const watch = async (who: Against): Promise<void> => {
         }
     }
     const one = run === null ? BOT : (surfersNow().find((other) => other.who === who) ?? BOT)
-    viewing = { who: one.who, before: viewing?.before ?? { course: choices.course, mode: choices.mode } }
+    viewing = { who: one.who, chosen: chosenNow() }
     if (one !== BOT) {
         // Lights are for whoever collects them.
         choices.mode = null
@@ -889,18 +934,50 @@ const watchPlace = async (by: 1 | -1): Promise<void> => {
 /** From watching a course to playing it, with everything else as it was chosen. */
 const playWatched = (): void => {
     if (viewing !== null) {
-        choices.mode = viewing.before.mode
+        choices.mode = viewing.chosen.mode
         viewing = null
         keep()
         goHome()
         void play()
     }
 }
+/** Their run goes on from here with the player's hands on it, and they go on as the ghost. */
+const takeOver = (): void => {
+    const { run, bot } = session
+    if (viewing === null || bot === null || run.phase !== 'running') {
+        // Before the line and after the finish there is nothing to take over but the course.
+        playWatched()
+        return
+    }
+    const label = watched ?? THE_BOT
+    const from = { run: copyRun(run), yaw, chosen: viewing.chosen }
+    session = {
+        ...session,
+        from,
+        rival: { label, ...restOf(run, bot), waits: false },
+        bot: null,
+        makeBot: null,
+    }
+    viewing = null
+    watched = null
+    watchedAbout = ''
+    letGo()
+    restart()
+    pitch = LEVEL
+    begin()
+}
 const watchBar = createWatchBar(element('watch'), {
     leave: goHome,
     surfer: watchSurfer,
     place: (by) => void watchPlace(by),
+    take: takeOver,
     play: playWatched,
+    help: () => {
+        choices.showsHow = !choices.showsHow
+        lesson.begin(session.run.timeMs)
+        keep()
+        sayWatched()
+    },
 })
 
 // Behind the first screen the bot surfs the chosen place, at half speed: it is a view, and nobody has to follow it.
@@ -1051,6 +1128,10 @@ const settingsSheet = createSettingsSheet(choices, {
     chose,
     touchChanged: peek,
 })
+const handsRoot = make('div')
+handsRoot.id = 'shown-hands'
+element('watch').prepend(handsRoot)
+const shownHands = createShownHands(handsRoot, watchBar.bar)
 // The same two corners on the first screen and on the pause screen.
 element('corners').append(
     ...makeNoticeDoor(),

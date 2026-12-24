@@ -29,6 +29,28 @@ const ICONS: Record<ButtonId, string> = {
     menu: 'M9 6v12M15 6v12',
 }
 
+/** The picture of a button, where it belongs. */
+export const drawButton = (element: HTMLElement, { id, x, y, r }: Button, name: string = BUTTON_NAMES[id]): HTMLElement => {
+    if (element.dataset['button'] !== id) {
+        element.dataset['button'] = id
+        const corner = id === 'menu' || id === 'restart' ? ' corner' : ''
+        element.className = `touch-button${corner}`
+        const icon = `<svg viewBox="0 0 24 24"><path d="${ICONS[id]}"/></svg>`
+        element.innerHTML = `${icon}<span></span>`
+    }
+    const label = element.querySelector('span')
+    if (label !== null) {
+        label.textContent = name
+    }
+    Object.assign(element.style, {
+        left: `${x - r}px`,
+        top: `${y - r}px`,
+        width: `${r * 2}px`,
+        height: `${r * 2}px`,
+    })
+    return element
+}
+
 /** What the notch, the corners and the home bar take, as the style sheet knows it. */
 const safeSides = (probe: HTMLElement): { top: number; right: number; bottom: number; left: number } => {
     const style = getComputedStyle(probe)
@@ -59,26 +81,10 @@ export const createTouchLayer = (root: HTMLElement, onTap: (button: ButtonId) =>
         }
     }
 
-    const draw = ({ id, x, y, r }: Button): HTMLElement => {
-        const element = drawn.get(id) ?? document.createElement('div')
-        if (!drawn.has(id)) {
-            element.dataset['button'] = id
-            const corner = id === 'menu' || id === 'restart' ? ' corner' : ''
-            element.className = `touch-button${corner}`
-            const icon = `<svg viewBox="0 0 24 24"><path d="${ICONS[id]}"/></svg>`
-            element.innerHTML = `${icon}<span></span>`
-        }
-        const name = element.querySelector('span')
-        if (name !== null) {
-            name.textContent = id === 'menu' && look?.over === true ? 'MENU' : BUTTON_NAMES[id]
-        }
-        Object.assign(element.style, {
-            left: `${x - r}px`,
-            top: `${y - r}px`,
-            width: `${r * 2}px`,
-            height: `${r * 2}px`,
-        })
-        return element
+    const draw = (button: Button): HTMLElement => {
+        const { id } = button
+        const name = id === 'menu' && look?.over === true ? 'MENU' : BUTTON_NAMES[id]
+        return drawButton(drawn.get(id) ?? document.createElement('div'), button, name)
     }
 
     const place = (): void => {

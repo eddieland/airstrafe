@@ -81,6 +81,8 @@ export interface Hands {
     reset: () => void
     /** Walk off the start without waiting for a finger: the press that began the run was one. */
     go: () => void
+    /** Take over in the middle of a run: whoever was on skis stays on them. */
+    carryOn: () => void
     /** Whether that is still ahead. */
     goes: () => boolean
 }
@@ -123,6 +125,9 @@ export const createHands = (): Hands => {
         },
         go() {
             sent = true
+        },
+        carryOn() {
+            going = true
         },
         goes: () => sent,
     }
