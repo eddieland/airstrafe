@@ -30,7 +30,8 @@ const measure = async (scene: string): Promise<void> => {
         performance.now = () => now
         globalThis.requestAnimationFrame = (callback) =>
             real(() => {
-                now += 1000 / 60
+                // To the finish there is nothing to measure: nine times as fast.
+                now += Reflect.get(globalThis, 'hurries') === true ? 110 : 1000 / 60
                 callback(now)
             })
     })
@@ -42,9 +43,9 @@ const measure = async (scene: string): Promise<void> => {
     // A new player's line starts the bot's run, and Play their own.
     await page.tap(scene === 'watching' ? '.line' : '#home .play')
     if (scene === 'finish') {
-        await page.waitForFunction(() => /\S/u.test(document.querySelector('.banner, #finish')?.textContent ?? ''), null, {
-            timeout: 120_000,
-        })
+        await page.evaluate(() => void Object.assign(globalThis, { hurries: true }))
+        await page.waitForSelector('#finish:not([hidden])', { timeout: 60_000 })
+        await page.evaluate(() => void Object.assign(globalThis, { hurries: false }))
     } else {
         await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 1)
     }

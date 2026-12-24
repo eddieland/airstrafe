@@ -9,8 +9,11 @@ import type { Settings } from '../core/settings.ts'
 import { chase, throughSparks } from '../core/spark-bot.ts'
 import { collect, createHaul, laySparks } from '../core/sparks.ts'
 import type { Haul, Spark, SparkUse } from '../core/sparks.ts'
+import { NOT_KEPT } from './arrival.ts'
+import type { Line } from './arrival.ts'
 import type { Sound } from './sound.ts'
 import { beats, loadSparkBest, recordOf, saveSparkBest } from './spark-store.ts'
+import type { SparkRecord } from './spark-store.ts'
 import { createSparkView } from './spark-view.ts'
 
 const USES: SparkUse[] = ['guide', 'dare', 'flow']
@@ -43,6 +46,8 @@ export interface Sparks {
     after: (run: Run) => void
     /** After a finish: whether it is the best with these sparks. Kept when `counts`. */
     finish: (run: Run, inputs: readonly number[], counts: boolean) => boolean
+    /** What was fetched, in words. */
+    said: (isBest: boolean, counts: boolean) => Line[]
     best: (settings: Settings) => { inputs: number[]; splitsMs: number[] } | null
     /** Have a bot go for the sparks of the course it plays. */
     steer: (bot: (run: Run) => Input) => (run: Run) => Input
@@ -65,6 +70,8 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
     hud.append(count, flash)
     let use: SparkUse | null = null
     let sparks: Spark[] = []
+    /** The best there was before the run that has just finished. */
+    let before: SparkRecord | null = null
     let haul: Haul = {
         taken: [],
         count: 0,
@@ -160,11 +167,22 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
                 return false
             }
             const record = recordOf(haul, run.timeMs, [...run.splitsMs], [...inputs])
-            const isBest = beats(use, record, loadSparkBest(use, id, run.settings))
+            before = loadSparkBest(use, id, run.settings)
+            const isBest = beats(use, record, before)
             if (isBest) {
                 saveSparkBest(use, id, run.settings, record)
             }
             return isBest
+        },
+        said(isBest, counts) {
+            const text = use === 'flow' ? `${haul.longest} in a row` : `${haul.count} of ${sparks.length} lights`
+            if (!counts) {
+                return [{ text, good: true }, NOT_KEPT]
+            }
+            const most = before === null ? 0 : use === 'flow' ? before.longest : before.taken
+            const second = isBest ? 'Your best yet' : `Your best is ${most}`
+            // Without one before there is nothing to stand against.
+            return [{ text, good: true }, ...(most === 0 ? [] : [{ text: second, good: isBest }])]
         },
         best: (settings) => (use === null ? null : loadSparkBest(use, id, settings)),
         steer(bot) {

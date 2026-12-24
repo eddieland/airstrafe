@@ -101,7 +101,8 @@ const running = async (page: Page): Promise<void> => {
 const grow = async (context: BrowserContext): Promise<void> => {
     const add = async (file: string, more: string): Promise<void> => {
         await context.route(`**/src/${file}*`, async (route) => {
-            const response = await route.fetch()
+            // The server hangs up on a quiet connection, sometimes just as this asks on it.
+            const response = await route.fetch({ maxRetries: 3 })
             await route.fulfill({ response, body: `${await response.text()}\n${more}` })
         })
     }
@@ -218,7 +219,7 @@ const swipe = async (page: Page, from: [number, number], by: number): Promise<vo
 }
 
 const plug = (page: Page): Promise<void> =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
         const pad = {
             index: 0,
             connected: true,
@@ -228,6 +229,10 @@ const plug = (page: Page): Promise<void> =>
         }
         Object.assign(globalThis, { madeUpPad: pad })
         navigator.getGamepads = () => [pad] as unknown as (Gamepad | null)[]
+        // The game has to see it with nothing pressed first: a button that is down by then is how it connects.
+        for (let i = 0; i < 2; i += 1) {
+            await new Promise((done) => requestAnimationFrame(done))
+        }
     })
 const press = async (page: Page, ...buttons: number[]): Promise<void> => {
     for (const button of buttons) {

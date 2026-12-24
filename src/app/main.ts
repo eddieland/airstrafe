@@ -15,9 +15,13 @@ import type { ControllerAction } from '../input/gamepad.ts'
 import type { ButtonId } from '../input/pad.ts'
 import { createHands, DRAG_DEG_PER_PX, DRAG_PITCH_SHARE, helpTurn } from '../input/steer.ts'
 import type { PersonId } from '../ladder/people.ts'
+import { againstBest, againstRival, NOT_KEPT, partName, partsOf, teacherOf } from './arrival.ts'
+import type { Line, Other, Stretch } from './arrival.ts'
 import { isPreset, loadChoices, modeOf, saveChoices, saveMet, settingsOf } from './choices.ts'
 import type { Against, Choices } from './choices.ts'
 import { make, makeIconButton } from './dom.ts'
+import { createFinishScreen } from './finish.ts'
+import type { Arrival } from './finish.ts'
 import { focused, layerNow, moveFocus, slide } from './focus.ts'
 import { createHome } from './home.ts'
 import { clockText, createHud, THE_BOT } from './hud.ts'
@@ -40,7 +44,7 @@ import { besideOf, BOT, fastestOf, labelOf, sameOrFastest, surfersOf, timeOf } f
 import type { Surfer } from './surfers.ts'
 import { createTouchLayer } from './touch.ts'
 import { createWatchBar } from './watch-bar.ts'
-import { AGAIN, noteText } from './words.ts'
+import { noteText } from './words.ts'
 import type { Hand } from './words.ts'
 
 const params = new URLSearchParams(location.search)
@@ -75,6 +79,7 @@ const sound = createSound()
 const sparks = createSparks(view.scene, element('hud'), sound)
 
 interface Rival extends RivalRun {
+    who: Against
     /** It starts its clock with the player's, however long it takes before the line. */
     waits: boolean
 }
@@ -120,34 +125,39 @@ const againstNow = (): Against => {
     return loadBest(choices.course, settingsOf(choices)) === null ? 'bot' : 'best'
 }
 
+/** The bot's first clean run here. It is the one to race, to be compared with and to watch: some of its others fall. */
+const botRun = (settings: Settings): { inputs: number[]; splitsMs: number[] } => {
+    let found: { inputs: number[]; splitsMs: number[] } = { inputs: [], splitsMs: [] }
+    for (let seed = 1; seed <= 12; seed += 1) {
+        const inputs: number[] = []
+        const run = playBot(choices.course, settings, 'expert', seed, { limitS: 120, inputs })
+        found = { inputs, splitsMs: run.splitsMs }
+        if (run.phase === 'finished' && run.falls === 0) {
+            break
+        }
+    }
+    return found
+}
+
 const findRival = (settings: Settings): Rival | null => {
     if (sparks.use() !== null) {
         // Only your own best with these lights. The bot's ghost would be one more light among them.
         const own = sparks.best(settings)
-        return own === null ? null : { label: 'your best', waits: false, ...own }
+        return own === null ? null : { who: 'best', label: 'your best', waits: false, ...own }
     }
     const against = againstNow()
     if (against === 'nobody') {
         return null
     }
     if (chased !== null && chased.id === against && chased.board === boardNow()) {
-        return { ...chased.run, waits: true }
+        return { ...chased.run, who: chased.id, waits: true }
     }
     const best = against === 'bot' ? null : loadBest(choices.course, settings)
     if (best !== null) {
-        return { label: 'your best', inputs: best.inputs, splitsMs: best.splitsMs, waits: false }
+        return { who: 'best', label: 'your best', inputs: best.inputs, splitsMs: best.splitsMs, waits: false }
     }
-    // Nobody has finished yet: the bot shows the way. Take its first clean run.
-    let rival: Rival = { label: THE_BOT, inputs: [], splitsMs: [], waits: false }
-    for (let seed = 1; seed <= 12; seed += 1) {
-        const inputs: number[] = []
-        const run = playBot(choices.course, settings, 'expert', seed, { limitS: 120, inputs })
-        rival = { label: THE_BOT, inputs, splitsMs: run.splitsMs, waits: false }
-        if (run.phase === 'finished' && run.falls === 0) {
-            break
-        }
-    }
-    return rival
+    // Nobody has finished yet: the bot shows the way.
+    return { who: 'bot', label: THE_BOT, waits: false, ...botRun(settings) }
 }
 
 const makeGhost = ({
@@ -210,7 +220,7 @@ const playerOf = ({ inputs }: Pick<RivalRun, 'inputs'>): Bot => {
 }
 let session = makeSession(makeGuide, false)
 /** Who is watched, and what the first screen gets back afterwards. Null while nobody is. */
-let viewing: { who: Against; chosen: Chosen } | null = null
+let viewing: { who: Against; chosen: Chosen; stretch: Stretch | null } | null = null
 /** A course that is only watched is not chosen. */
 const chosenNow = (): Chosen => viewing?.chosen ?? session.from?.chosen ?? { course: choices.course, mode: choices.mode }
 const keep = (): void => saveChoices({ ...choices, ...chosenNow() })
@@ -224,6 +234,8 @@ const canShow = (): boolean => viewing !== null && viewing.who !== 'alien'
  */
 let watched: string | null = null
 let watchedAbout = ''
+/** Whose run is really playing. The bar can already name the next one, who is still on the way. */
+let watchedWho: Against = 'bot'
 
 const LEVEL = -0.12
 const DEGREE = Math.PI / 180
@@ -236,8 +248,10 @@ let sent = 0
 let playing = false
 /** What is left of the count before a run goes on. Nobody can hold the right key the moment a screen goes away. */
 let countInMs = 0
-/** How long a watched run has been over. It starts again by itself. */
+/** How long the run has been over. One that is watched starts again by itself. */
 let overMs = 0
+/** The world comes to rest behind the finish, in the air, and does not fall on under the words. */
+const GLIDE_MS = 1300
 const OVER_SHOWN_MS = 4000
 /** Whether this run has gone on for long enough to count as practice for everybody. */
 let counted = false
@@ -260,7 +274,8 @@ const restart = (): void => {
     countInMs = from === null ? 0 : COUNT_IN_MS
     overMs = 0
     // There is little to say about the bot. The others get a moment for the words about them.
-    lesson.begin(viewing?.who === 'bot' ? 900 : 3000)
+    lesson.begin(viewing?.who === 'bot' ? 900 : 3000, (viewing?.stretch?.section ?? 0) > 0)
+    finish.show(null)
     sparks.restart(session.run, from?.haul)
     view.clearGhost()
     hud.clear()
@@ -269,8 +284,18 @@ const restart = (): void => {
     if (hand() !== 'keys') {
         pitch = LEVEL
     }
+    const { run, bot, step } = session
+    while (bot !== null && run.tick < (viewing?.stretch?.from ?? 0)) {
+        // On to the ramp that was asked for.
+        const input = bot(run)
+        step(run, input)
+        yaw = (input.yaw / 65_536) * 2 * Math.PI
+    }
+    if (run.tick > 0 && watched !== null) {
+        yaw = Math.atan2(-run.mover.velocity.x, -run.mover.velocity.z)
+    }
     // Where it stands until the first step.
-    Object.assign(before, session.run.mover.position)
+    Object.assign(before, run.mover.position)
     Object.assign(ghostBefore, before)
     if (from !== null) {
         ;({ yaw } = from)
@@ -366,7 +391,9 @@ const tick = (yawNow: number): void => {
         const split = run.splitsMs.at(-1) ?? 0
         const theirs = rival?.splitsMs[run.splitsMs.length - 1]
         hud.split(split, theirs === undefined ? null : split - theirs, rival?.label ?? '')
-        sound.chime(run.news === 'finish' ? 880 : 587)
+        if (run.news === 'checkpoint') {
+            sound.chime(587)
+        }
     }
     if (run.news === 'fall') {
         sound.chime(147)
@@ -376,25 +403,66 @@ const tick = (yawNow: number): void => {
         hud.fell()
     }
     if (run.news === 'finish') {
-        const timed = sparks.use() === null
-        const previous = timed ? loadBest(choices.course, session.settings) : null
-        const isBest = timed
-            ? own && (previous === null || run.timeMs < previous.timeMs)
-            : sparks.finish(run, session.inputs, own)
-        if (isBest) {
-            const { settings, inputs } = session
-            const { timeMs, splitsMs } = run
-            if (timed) {
-                saveBest({ course: choices.course, settings, timeMs, splitsMs, inputs: [...inputs] })
-            }
-            // It is the one to beat from the next restart, storage or no storage.
-            if (choices.against === 'best' || againstNow() === 'best' || !timed) {
-                session.rival = { label: 'your best', inputs: [...inputs], splitsMs, waits: false }
-            }
+        arrive(run)
+    }
+}
+
+/** What the finish says of the last run that got there. */
+let arrived: Arrival | null = null
+/** Over the line: what counts is kept, and the screen says how it went. */
+const arrive = (run: Run): void => {
+    const { rival, course, settings, from } = session
+    const { timeMs, splitsMs } = run
+    // A chord that opens, and with a best it goes on up.
+    sound.chime(440)
+    sound.chime(660)
+    if (viewing !== null || session.bot !== null) {
+        hud.finish(run)
+        return
+    }
+    const timed = sparks.use() === null
+    const previous = timed ? loadBest(choices.course, settings) : null
+    const isBest = timed
+        ? from === null && (previous === null || timeMs < previous.timeMs)
+        : sparks.finish(run, session.inputs, from === null)
+    if (isBest) {
+        sound.chime(880)
+        const inputs = [...session.inputs]
+        if (timed) {
+            saveBest({ course: choices.course, settings, timeMs, splitsMs, inputs })
         }
-        const next = timed && own ? rivals.next(choices.course, session.settings, run.timeMs) : null
-        const counts = session.from === null ? '' : 'Taken over, so it is not a time of yours.\n'
-        hud.finish(run, isBest, viewing === null ? counts + AGAIN[hand()] : '', next)
+        // It is the one to beat from the next restart, storage or no storage.
+        if (choices.against === 'best' || againstNow() === 'best' || !timed) {
+            session.rival = { who: 'best', label: 'your best', inputs, splitsMs, waits: false }
+        }
+    }
+    const raced: Other | null =
+        timed && rival !== null && rival.who !== 'best' && rival.splitsMs.length === splitsMs.length ? rival : null
+    const row = timed && from === null ? rivals.next(choices.course, settings, timeMs) : null
+    const ahead: Other | null = row?.id ? { who: row.id, label: row.name, splitsMs: row.splitsMs } : null
+    const own: Other | null = previous && { who: 'best', label: 'your best run', splitsMs: previous.splitsMs }
+    const learned = timed ? teacherOf(run, [raced, ahead, own]) : null
+    const against = raced ?? ahead
+    const lines: Line[] = timed
+        ? [
+              from === null
+                  ? againstBest(timeMs, previous?.timeMs ?? null)
+                  : NOT_KEPT,
+              ...(against === null ? [] : [againstRival(timeMs, against)]),
+          ]
+        : sparks.said(isBest, from === null)
+    letGo()
+    arrived = {
+        course,
+        timeMs,
+        lines,
+        parts: learned?.parts ?? partsOf(splitsMs, run.fallsBySection, null),
+        learned,
+    }
+    finish.show(arrived)
+    // The mouse is needed for the buttons.
+    if (document.pointerLockElement) {
+        document.exitPointerLock()
     }
 }
 
@@ -402,7 +470,7 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t
 
 /** Turn the view by a drag or a stick, in radians, with whatever help the settings give a coarse hand. */
 const turnBy = (left: number, up: number): void => {
-    if (playing && countInMs === 0 && session.bot === null) {
+    if (playing && countInMs === 0 && session.bot === null && !finish.shown()) {
         yaw += helpTurn(sparks.helped(session.run), yaw, left)
         pitch = clamp(pitch + up, -0.9, 0.7)
     }
@@ -419,7 +487,7 @@ const readHands = (elapsedMs: number): void => {
         const { keys: pushed, look, actions, used } = readController(
             connected,
             session.settings.ski !== null,
-            !playing || viewing !== null,
+            !playing || viewing !== null || finish.shown(),
         )
         controllerUsed ||= used
         controllerKeys = pushed
@@ -433,14 +501,17 @@ const readHands = (elapsedMs: number): void => {
     showHand()
 }
 
-const SCREENS = ['home', 'pause', 'watch', 'corners']
+const SCREENS = ['home', 'pause', 'watch', 'finish', 'corners']
 /** A press on a controller while nobody plays. What is on top gets it: under a dialog nothing may start a run. */
 const actInMenu = (action: ControllerAction): void => {
+    if (finish.shown() && !finish.settled()) {
+        return
+    }
     const layer = layerNow(SCREENS.map(element))
     const dialog = layer.find((one) => one instanceof HTMLDialogElement)
     const on = focused(layer)
-    if (playing && (action === 'back' || action === 'menu')) {
-        goHome()
+    if (playing && dialog === undefined && (action === 'back' || action === 'menu')) {
+        leave()
     } else if (action === 'back' || (action === 'menu' && dialog !== undefined)) {
         dialog?.close()
     } else if (action === 'up' || action === 'down') {
@@ -454,8 +525,12 @@ const actInMenu = (action: ControllerAction): void => {
         }
     } else if (action === 'confirm' && on !== null) {
         on.click()
-    } else if (playing && action === 'restart') {
-        restart()
+    } else if (playing && dialog === undefined && action === 'restart') {
+        if (finish.shown()) {
+            again()
+        } else {
+            restart()
+        }
     } else if (!playing && dialog === undefined && (action === 'confirm' || action === 'menu')) {
         if (pauseScreen.shown()) {
             resume()
@@ -468,7 +543,7 @@ const actInMenu = (action: ControllerAction): void => {
 }
 
 const act = (action: ControllerAction): void => {
-    if (!playing || viewing !== null) {
+    if (!playing || viewing !== null || finish.shown()) {
         actInMenu(action)
     } else if (action === 'restart') {
         onceMore()
@@ -498,10 +573,10 @@ const showHand = (): void => {
     shownHand = now
     document.documentElement.dataset['hand'] = now
     const { size, opacity, oneThumb, dragSpeed } = choices.touch
-    const buttons = visible && !watching && (now === 'touch' || now === 'thumb')
-    element('pad').hidden = !visible || watching || now === 'keys'
+    const buttons = visible && !watching && !over && (now === 'touch' || now === 'thumb')
+    element('pad').hidden = !visible || watching || over || now === 'keys'
     shownHands.show(visible && shows ? { hand: now, skiing, size, dragSpeed } : null)
-    touch.show(buttons ? { size, opacity, oneThumb, skiing, over } : null)
+    touch.show(buttons ? { size, opacity, oneThumb, skiing } : null)
     if (visible && !buttons) {
         // Another hand plays, and a button nobody sees must not answer. In a pause the fingers keep theirs.
         touch.pad.setButtons([])
@@ -517,6 +592,9 @@ const showHand = (): void => {
     }
 }
 
+/** Behind the finish the world gets slower, and rests. */
+const paceNow = (): number => clamp(1 - overMs / GLIDE_MS, 0, 1)
+
 const frame = (elapsedMs: number): void => {
     readHands(elapsedMs)
     if (playing && countInMs > 0) {
@@ -526,14 +604,18 @@ const frame = (elapsedMs: number): void => {
             captureMouse()
         }
     } else if (playing) {
-        owedMs += Math.min(elapsedMs, 120)
+        if (session.run.phase === 'finished') {
+            overMs += elapsedMs
+        }
+        owedMs += Math.min(elapsedMs, 120) * paceNow()
         while (owedMs >= session.wallMs) {
             tick(yaw)
             owedMs -= session.wallMs
         }
-        if (viewing !== null && session.run.phase === 'finished') {
-            overMs += elapsedMs
-            if (overMs > OVER_SHOWN_MS) {
+        if (viewing !== null) {
+            if (viewing.stretch !== null && (session.run.tick >= viewing.stretch.to || overMs > GLIDE_MS)) {
+                rewind()
+            } else if (viewing.stretch === null && overMs > OVER_SHOWN_MS) {
                 restart()
             }
         }
@@ -546,7 +628,8 @@ const frame = (elapsedMs: number): void => {
     eye.x = mix(before.x, mover.position.x, part)
     eye.y = mix(before.y, mover.position.y, part) + session.settings.engine.eyeHeight
     eye.z = mix(before.z, mover.position.z, part)
-    const v = mover.velocity
+    const pace = paceNow()
+    const v = vec(mover.velocity.x * pace, mover.velocity.y * pace, mover.velocity.z * pace)
     const speed = Math.hypot(v.x, v.z)
     // Speed is felt in three places: the picture widens, leans into the ramp, and the wind draws lines.
     const ease = 1 - Math.exp(-elapsedMs / 140)
@@ -588,7 +671,7 @@ const frame = (elapsedMs: number): void => {
         highIsFine: sparks.use() === 'dare',
     })
     if (now === 'touch' || now === 'thumb') {
-        const lit = new Set<ButtonId>(run.phase === 'finished' ? ['restart'] : [])
+        const lit = new Set<ButtonId>()
         for (const [id, bit] of LIGHTS) {
             if ((wanted & bit) !== 0) {
                 lit.add(id)
@@ -596,7 +679,7 @@ const frame = (elapsedMs: number): void => {
         }
         touch.light(lit)
     }
-    const moving = playing && countInMs === 0
+    const moving = playing && countInMs === 0 && run.phase !== 'finished'
     sound.update(moving ? Math.hypot(v.x, v.y, v.z) : 0, moving && mover.onRamp)
 }
 
@@ -665,17 +748,25 @@ for (const id of ['home', 'corners', 'watch']) {
         { capture: true },
     )
 }
+const newScreen = (): void => {
+    stageSince = performance.now()
+    stagePress = lastPress
+}
 /** One of three is on the screen: the run, the pause screen over it, or the first screen. */
 const showStage = (stage: Stage): void => {
     if (stage !== stageNow) {
         // Nothing was pressed before the first one.
-        stageSince = stageNow === null ? -Infinity : performance.now()
+        if (stageNow !== null) {
+            newScreen()
+        }
         stageNow = stage
-        stagePress = lastPress
     }
     playing = stage === 'run'
     if (stage === 'home') {
         letGo()
+    }
+    if (stage !== 'run') {
+        finish.show(null)
     }
     element('corners').hidden = stage === 'run'
     home.show(stage === 'home')
@@ -693,6 +784,36 @@ const goHome = (): void => {
     showStage('home')
     lookAt()
     practice()
+}
+
+/** The finish that somebody was watched from. */
+let cameFrom: { session: Session; arrived: Arrival; yaw: number; pitch: number; chosen: Chosen } | null = null
+/** Back to where the player was: to their finish, when they only had a look at a ramp from there. */
+const leave = (): void => {
+    if (viewing === null || cameFrom === null) {
+        goHome()
+        return
+    }
+    asked += 1
+    const { course, mode } = cameFrom.chosen
+    Object.assign(choices, { course, mode })
+    viewing = null
+    watched = null
+    watchedAbout = ''
+    ;({ session, arrived, yaw, pitch } = cameFrom)
+    view.showCourse(session.course)
+    hud.setCourse(session.course)
+    sparks.begin(modeOf(choices), session.course, session.run)
+    view.clearGhost()
+    Object.assign(before, session.run.mover.position)
+    Object.assign(ghostBefore, session.ghost?.run.mover.position ?? before)
+    overMs = GLIDE_MS
+    owedMs = 0
+    newScreen()
+    showStage('run')
+    finish.show(arrived, true)
+    // It can be the dark moment between two times of the ramp.
+    fadeIn()
 }
 
 /** The run stands still, whatever the reason. A run that is over has nothing to go back to: that is the way home. */
@@ -736,6 +857,8 @@ const captureMouse = (): void => {
 
 /** To the start because the player pressed something: with one thumb that is already the way off the platform. */
 const onceMore = (): void => {
+    // Whoever is on their way to be watched comes too late.
+    asked += 1
     restart()
     if (hand() === 'thumb' && viewing === null) {
         hands.go()
@@ -817,7 +940,12 @@ const again = (): void => {
     onceMore()
     begin()
 }
-const pauseScreen = createPauseScreen(element('pause'), { resume, restart: again, leave: goHome })
+const finish = createFinishScreen(element('finish'), {
+    again: () => again(),
+    leave: goHome,
+    watch: (who, section) => watch(who, section),
+})
+const pauseScreen = createPauseScreen(element('pause'), { resume, restart: again, leave: () => leave() })
 
 const touch = createTouchLayer(element('pad'), (button) => {
     // The finger that was on one when the pause came lifts under the pause screen.
@@ -862,12 +990,51 @@ const sayWatched = (time: string | null = null): void => {
         name: one.name,
         help: canShow() ? choices.showsHow : null,
         time: time ?? (one.who === fastestOf(surfers)?.who ? `${one.time}, fastest` : one.time),
-        place: PLACES.find(({ id }) => id === choices.course)?.name ?? '',
+        // The ramp first: on a small phone the end of it does not fit.
+        place: `${viewing?.stretch == null ? '' : `${partName(session.course, viewing.stretch.section)}, `}${
+            PLACES.find(({ id }) => id === choices.course)?.name ?? ''
+        }`,
     })
 }
+/** The view needs a moment before a ramp to see where it comes from, and one after it to see where it leads. */
+const LEAD_MS = 1300
+const AFTER_MS = 1100
+/** When the one who is watched is at a section. Their whole run is played for it, which takes a few milliseconds. */
+const stretchOf = (section: number): Stretch | null => {
+    const { course, settings, step, wallMs, makeBot } = session
+    const run = createRun(course, settings)
+    const bot = makeBot?.() ?? null
+    let from = -1
+    while (bot !== null && run.phase !== 'finished' && run.tick * wallMs < 150_000) {
+        step(run, bot(run))
+        if (from === -1 && run.phase === 'running' && run.section >= section) {
+            from = run.tick
+        }
+        if (run.section > section) {
+            break
+        }
+    }
+    const steps = (ms: number): number => Math.round(ms / wallMs)
+    return from === -1 ? null : { section, from: Math.max(0, from - steps(LEAD_MS)), to: run.tick + steps(AFTER_MS) }
+}
+/** The same ramp again, through the dark, for as long as somebody looks at it. */
+const rewind = (): void => {
+    if (veil.classList.contains('dark')) {
+        return
+    }
+    veil.classList.add('dark')
+    const seen = viewing
+    setTimeout(() => {
+        // Whatever else was asked for in the meantime brings its own light.
+        if (viewing === seen && seen !== null) {
+            restart()
+            fadeIn()
+        }
+    }, FADE_MS)
+}
 
-/** Somebody's run on the chosen course, with nobody's hands on it. */
-const watch = async (who: Against): Promise<void> => {
+/** Somebody's run on the chosen course, or one ramp of it, with nobody's hands on it. */
+const watch = async (who: Against, section: number | null = null): Promise<void> => {
     asked += 1
     const mine = asked
     // Play may still wait for its rival. It is this now.
@@ -886,17 +1053,28 @@ const watch = async (who: Against): Promise<void> => {
         }
     }
     const one = run === null ? BOT : (surfersNow().find((other) => other.who === who) ?? BOT)
-    viewing = { who: one.who, chosen: chosenNow() }
+    if (viewing === null) {
+        const back = finish.shown() && arrived !== null
+        cameFrom = back && arrived !== null ? { session, arrived, yaw, pitch, chosen: { ...choices } } : null
+    }
+    viewing = { who: one.who, chosen: chosenNow(), stretch: null }
     if (one !== BOT) {
         // Lights are for whoever collects them.
         choices.mode = null
     }
     choices.met = true
     saveMet()
-    const played = run
+    // With lights to collect it goes for them, and makes its way up as it goes.
+    const played = one === BOT && modeOf(choices) === null ? botRun(settings) : run
     session = makeSession(played === null ? makeGuide : () => playerOf(played), false)
     watched = one === BOT ? null : labelOf(one)
     watchedAbout = one.about
+    watchedWho = one.who
+    viewing.stretch = section === null ? null : stretchOf(section)
+    if (finish.shown()) {
+        // The second press of a double press was not for the bar that comes.
+        newScreen()
+    }
     restart()
     sayWatched()
     // Only that one: the settings can be open over a pause.
@@ -914,7 +1092,7 @@ const watchSurfer = (by: 1 | -1): void => {
         const next = besideOf(surfersNow(), viewing.who, by)
         viewing.who = next.who
         sayWatched('gets ready')
-        void watch(next.who)
+        void watch(next.who, viewing.stretch?.section ?? null)
     }
 }
 /** The same surfer somewhere else, or the fastest there. */
@@ -926,6 +1104,8 @@ const watchPlace = async (by: 1 | -1): Promise<void> => {
     const mine = asked
     const at = PLACES.findIndex(({ id }) => id === choices.course)
     choices.course = PLACES[(at + by + PLACES.length) % PLACES.length]?.id ?? choices.course
+    // The ramp was one of the course they leave.
+    viewing.stretch = null
     sayWatched('gets ready')
     await rivals.ready(viewing.who, choices.course, structuredClone(settingsOf(choices)))
     if (mine === asked && viewing !== null) {
@@ -954,11 +1134,15 @@ const takeOver = (): void => {
     asked += 1
     choices.course = PLACES.find(({ id }) => id === session.course.spec.id)?.id ?? choices.course
     const label = watched ?? THE_BOT
-    const from = { run: copyRun(run), yaw, haul: sparks.haul(), chosen: viewing.chosen }
+    const taken = copyRun(run)
+    // Their falls are not the player's.
+    taken.falls = 0
+    taken.fallsBySection.fill(0)
+    const from = { run: taken, yaw, haul: sparks.haul(), chosen: viewing.chosen }
     session = {
         ...session,
         from,
-        rival: { label, ...restOf(run, bot), waits: false },
+        rival: { who: watchedWho, label, ...restOf(run, bot), waits: false },
         bot: null,
         makeBot: null,
     }
@@ -971,7 +1155,7 @@ const takeOver = (): void => {
     begin()
 }
 const watchBar = createWatchBar(element('watch'), {
-    leave: goHome,
+    leave: () => leave(),
     surfer: watchSurfer,
     place: (by) => void watchPlace(by),
     take: takeOver,
@@ -1146,12 +1330,13 @@ element('corners').append(
 )
 
 document.addEventListener('pointerlockchange', () => {
+    // The finish lets go of it by itself.
     if (document.pointerLockElement === null && viewing === null) {
-        pause()
+        interrupt()
     }
 })
 document.addEventListener('mousemove', (event) => {
-    if (!playing || countInMs > 0 || session.bot !== null) {
+    if (!playing || countInMs > 0 || session.bot !== null || finish.shown()) {
         return
     }
     // 0.022 degrees a count is what a sensitivity of 1 has meant in these games since Quake.
@@ -1217,24 +1402,42 @@ const keyInMenu = (event: KeyboardEvent): void => {
         void play()
     }
 }
-/** Keys while somebody else surfs: the arrows go along the bar, and the button that has the focus takes the rest. */
+/**
+ * Keys while somebody else surfs, or after a finish: the arrows go along the buttons, and the one that has the focus
+ * takes the rest. A sheet over them has its own use for its keys, and nothing starts under it.
+ */
 const keyInWatch = (event: KeyboardEvent): void => {
+    if (document.querySelector('dialog[open]') !== null) {
+        keyInMenu(event)
+        return
+    }
+    // What the player was steering with goes on for a moment, and a key that stays down goes on repeating.
+    if (finish.shown() && (event.repeat || !finish.settled())) {
+        event.preventDefault()
+        return
+    }
     const back = event.code === 'ArrowLeft' || event.code === 'ArrowUp'
     if (back || event.code === 'ArrowRight' || event.code === 'ArrowDown') {
         event.preventDefault()
-        moveFocus([element('watch')], back ? -1 : 1)
+        moveFocus(layerNow(SCREENS.map(element)), back ? -1 : 1)
     } else if (event.repeat) {
         event.preventDefault()
     } else if (event.code === 'Escape') {
-        goHome()
+        leave()
+    } else if (event.code === 'Enter' && finish.shown() && document.activeElement === document.body) {
+        again()
     } else if (event.code === 'KeyR') {
-        restart()
+        if (viewing === null) {
+            again()
+        } else {
+            restart()
+        }
     } else if (event.code === 'KeyM') {
         sound.toggle()
     }
 }
 document.addEventListener('keydown', (event) => {
-    if (playing && viewing !== null) {
+    if (playing && (viewing !== null || finish.shown())) {
         keyInWatch(event)
         return
     }
@@ -1272,7 +1475,7 @@ document.addEventListener('keyup', (event) => {
     keys &= ~keyBit(event.code)
 })
 document.addEventListener('mousedown', (event) => {
-    if (!playing || viewing !== null) {
+    if (!playing || viewing !== null || finish.shown()) {
         return
     }
     if (event.button === 2) {

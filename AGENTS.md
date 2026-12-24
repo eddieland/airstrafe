@@ -18,6 +18,7 @@ npm run ladder -- --course first-light   # the same for the people on the ladder
 npm run shots -- board             # one picture, taken again into shots/, which is committed
 npm run phone -- small-iphone      # plays on emulated phones with that in their name; --shots <folder> keeps pictures
 npm run home                       # the first screen on eight screens, now and grown, under a minute; CI runs it too
+npm run finish                     # the end of a run on six screens and with every hand, about two minutes; CI runs it too
 npm run frames -- watching         # what a frame costs the page, for before and after; watching, surfing or finish
 npm run pause                      # every way to pause and to go on, about a minute; CI runs it too
 ```
@@ -57,7 +58,7 @@ quote a speed from them.
 - **The help does not play the game.** An assist, on a mouse or a thumb, may steady a player and never finish for one:
   the tests with an idle and a wiggling thumb stay.
 - **A best run counts only for the exact course and settings it was made with** (`src/app/store.ts`).
-- **The first screen gets no new row.** A course, a mode, a rival, a setting: each has a list to go on the end of.
+- **The first screen gets no new row, and neither does the finish.** A course, a mode, a rival, a setting: each has a list to go on the end of.
   README, "The first screen, and how it grows", says which. `npm run home` fails when the screen moves.
 
 ## Traps
@@ -75,7 +76,8 @@ quote a speed from them.
   function exists before you call it, and add what else is missing to `tools/without.ts`.
 - **A frame's cost is measured before and after, on one machine** (`npm run frames`), never quoted as a phone's speed.
 - **A test can be too fast.** For 0.4 s after a screen changes, the game ignores a press where the last one was: it takes
-  it for a double press. A test that presses there has to wait that out, or it fails only where drawing is quick. Close
+  it for a double press. A test that presses there has to wait that out, or it fails only where drawing is quick. A
+  controller plugged in with a button down has not pressed it: draw two frames before the first press. Close
   a failed test's page too: it goes on drawing and slows down every test after it.
 - There is no linter or formatter. Match the file you are in: 4 spaces, single quotes, no semicolons; relative imports
   end in `.ts`.

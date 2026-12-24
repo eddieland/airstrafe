@@ -7,8 +7,6 @@ export interface TouchLook {
     opacity: number
     oneThumb: boolean
     skiing: boolean
-    /** There is no run to pause any more: that button goes to the menu. */
-    over: boolean
 }
 
 export interface TouchLayer {
@@ -30,17 +28,13 @@ const ICONS: Record<ButtonId, string> = {
 }
 
 /** The picture of a button, where it belongs. */
-export const drawButton = (element: HTMLElement, { id, x, y, r }: Button, name: string = BUTTON_NAMES[id]): HTMLElement => {
+export const drawButton = (element: HTMLElement, { id, x, y, r }: Button): HTMLElement => {
     if (element.dataset['button'] !== id) {
         element.dataset['button'] = id
         const corner = id === 'menu' || id === 'restart' ? ' corner' : ''
         element.className = `touch-button${corner}`
         const icon = `<svg viewBox="0 0 24 24"><path d="${ICONS[id]}"/></svg>`
-        element.innerHTML = `${icon}<span></span>`
-    }
-    const label = element.querySelector('span')
-    if (label !== null) {
-        label.textContent = name
+        element.innerHTML = `${icon}<span>${BUTTON_NAMES[id]}</span>`
     }
     Object.assign(element.style, {
         left: `${x - r}px`,
@@ -81,11 +75,8 @@ export const createTouchLayer = (root: HTMLElement, onTap: (button: ButtonId) =>
         }
     }
 
-    const draw = (button: Button): HTMLElement => {
-        const { id } = button
-        const name = id === 'menu' && look?.over === true ? 'MENU' : BUTTON_NAMES[id]
-        return drawButton(drawn.get(id) ?? document.createElement('div'), button, name)
-    }
+    const draw = (button: Button): HTMLElement =>
+        drawButton(drawn.get(button.id) ?? document.createElement('div'), button)
 
     const place = (): void => {
         const width = root.clientWidth

@@ -8,8 +8,8 @@ import { steppingOf } from '../core/settings.ts'
  * view turned, and the one thing worth a word at this moment. No DOM, so that a test can watch a whole run.
  */
 export interface Lesson {
-    /** `fromMs` is the clock from which there is room for words. */
-    begin: (fromMs: number) => void
+    /** `fromMs` is the clock from which there is room for words. In the middle of a run nobody needs the first ones. */
+    begin: (fromMs: number, inTheMiddle?: boolean) => void
     /** After every step they made. */
     after: (run: Run, input: Input) => void
     keys: () => number
@@ -91,7 +91,7 @@ export const createLesson = (): Lesson => {
     let from = 0
 
     return {
-        begin(fromMs) {
+        begin(fromMs, inTheMiddle = false) {
             strafe = 0
             wanted = 0
             wantedMs = 0
@@ -99,6 +99,9 @@ export const createLesson = (): Lesson => {
             yaw = null
             turned = 0
             said.clear()
+            if (inTheMiddle) {
+                said.add('press')
+            }
             note = null
             noteMs = 0
             from = fromMs

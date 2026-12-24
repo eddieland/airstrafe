@@ -28,8 +28,8 @@ export interface Hud {
     /** Returns the keys the coach wants held right now, and is not getting. */
     update: (run: Run, now: HudState) => number
     split: (timeMs: number, deltaMs: number | null, against: string) => void
-    /** `next` is who to beat after this run, if anybody. */
-    finish: (run: Run, isBest: boolean, again: string, next: { name: string; timeMs: number | null } | null) => void
+    /** Somebody else is over the line. The player's own finish has a screen of its own, in finish.ts. */
+    finish: (run: Run) => void
     /** Say what went wrong just before the fall. */
     fell: () => void
     clear: () => void
@@ -212,14 +212,9 @@ export const createHud = (root: HTMLElement): Hud => {
                 deltaMs === null ? clockText(timeMs) : `${sign}${(deltaMs / 1000).toFixed(2)} on ${against}`
             split.className = `split ${deltaMs !== null && deltaMs > 0 ? 'behind' : 'ahead'}`
         },
-        finish(run, isBest, again, next) {
+        finish(run) {
             const falls = run.falls === 0 ? 'no falls' : `${run.falls} ${run.falls === 1 ? 'fall' : 'falls'}`
-            const ahead =
-                next === null || next.timeMs === null
-                    ? ''
-                    : `\n${next.name} is ${((run.timeMs - next.timeMs) / 1000).toFixed(2)} s ahead`
-            const best = isBest ? ', a new best' : ''
-            banner.textContent = `${clockText(run.timeMs)}\n${falls}${best}${again && `\n${again}`}${ahead}`
+            banner.textContent = `${clockText(run.timeMs)}\n${falls}`
         },
         fell() {
             const why = performance.now() < adviceUntil + 1500 ? advice : ''

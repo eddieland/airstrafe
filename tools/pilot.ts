@@ -6,7 +6,8 @@ import type { Page } from 'playwright'
  */
 export const finishAs = async (page: Page, skill: 'beginner' | 'regular' | 'expert' = 'expert', seed = 3): Promise<void> => {
     await page.route('**/src/app/main.ts*', async (route) => {
-        const response = await route.fetch()
+        // The server hangs up on a quiet connection, sometimes just as this asks on it.
+        const response = await route.fetch({ maxRetries: 3 })
         const text = await response.text()
         const asked = 'session.bot?.(run) ?? {'
         if (!text.includes(asked)) {
@@ -23,3 +24,34 @@ function pilot(run) {
         await route.fulfill({ response, body })
     })
 }
+
+/**
+ * A run of forty seconds in a few: while `globalThis.hurries` is true, every frame is a ninth of a second to the game.
+ * It counts at most that much for one frame anyway, on a slow machine. Nothing is drawn meanwhile, because nobody looks
+ * and because a software renderer takes most of its time for it.
+ */
+export const hurry = (page: Page): Promise<unknown> =>
+    page.addInitScript(() => {
+        const hurries = (): boolean => Reflect.get(globalThis, 'hurries') === true
+        for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'] as const) {
+            const draw = WebGL2RenderingContext.prototype[name] as (...all: unknown[]) => void
+            Object.assign(WebGL2RenderingContext.prototype, {
+                [name](...all: unknown[]) {
+                    if (!hurries()) {
+                        draw.apply(this, all)
+                    }
+                },
+            })
+        }
+        let ahead = 0
+        const now = performance.now.bind(performance)
+        const real = requestAnimationFrame.bind(globalThis)
+        performance.now = () => now() + ahead
+        globalThis.requestAnimationFrame = (callback) =>
+            real(() => {
+                if (hurries()) {
+                    ahead += 100
+                }
+                callback(performance.now())
+            })
+    })
