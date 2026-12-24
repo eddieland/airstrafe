@@ -248,10 +248,23 @@ const CASES: [string, () => Promise<Page>][] = [
             await fast(page, true)
             await page.waitForFunction((was) => Number(document.querySelector('.clock')?.textContent) < was, from + 0.9)
             await fast(page, false)
-            // And back to how it went.
+            // And back to how it went, also in the dark moment between two times.
             const time = await page.locator('#finish h2').textContent()
-            await page.tap('.watch-leave')
+            await page.evaluate(() => {
+                const veil = document.querySelector('#veil')
+                const seen = new MutationObserver(() => {
+                    if (veil?.classList.contains('dark')) {
+                        seen.disconnect()
+                        document.querySelector<HTMLElement>('.watch-leave')?.click()
+                    }
+                })
+                seen.observe(veil ?? document.body, { attributes: true })
+            })
+            await fast(page, true)
             await page.waitForSelector('#finish:not([hidden])')
+            await fast(page, false)
+            await page.waitForTimeout(500)
+            assert.equal(await page.locator('#veil.dark').count(), 0)
             assert.ok(await page.locator('#watch').isHidden())
             assert.equal(await text(page, '#finish h2'), time)
             await page.waitForTimeout(800)

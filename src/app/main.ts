@@ -806,11 +806,14 @@ const leave = (): void => {
     sparks.begin(modeOf(choices), session.course, session.run)
     view.clearGhost()
     Object.assign(before, session.run.mover.position)
+    Object.assign(ghostBefore, session.ghost?.run.mover.position ?? before)
     overMs = GLIDE_MS
     owedMs = 0
     newScreen()
     showStage('run')
     finish.show(arrived, true)
+    // It can be the dark moment between two times of the ramp.
+    fadeIn()
 }
 
 /** The run stands still, whatever the reason. A run that is over has nothing to go back to: that is the way home. */
@@ -942,7 +945,7 @@ const finish = createFinishScreen(element('finish'), {
     leave: goHome,
     watch: (who, section) => watch(who, section),
 })
-const pauseScreen = createPauseScreen(element('pause'), { resume, restart: again, leave: goHome })
+const pauseScreen = createPauseScreen(element('pause'), { resume, restart: again, leave: () => leave() })
 
 const touch = createTouchLayer(element('pad'), (button) => {
     // The finger that was on one when the pause came lifts under the pause screen.
