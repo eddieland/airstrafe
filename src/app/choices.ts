@@ -25,6 +25,8 @@ export interface Choices {
     touch: TouchChoices
     /** Has played or watched a run. Until then the first screen offers to watch one. */
     met: boolean
+    /** Shows the hands of whoever is watched, and says what to notice. */
+    showsHow: boolean
 }
 
 export const isHills = (course: CourseId): boolean => course === 'open-hills'
@@ -103,6 +105,7 @@ export const loadChoices = (touch: TouchChoices): Choices => {
         fovDeg: within('fovDeg', 75, 120, 95),
         touch,
         met: loadMet(),
+        showsHow: read('showsHow') !== false,
     }
 }
 

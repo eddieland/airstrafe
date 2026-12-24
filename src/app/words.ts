@@ -1,5 +1,6 @@
 import type { Course } from '../core/course.ts'
 import { JET, LEFT, SKI } from '../core/move.ts'
+import type { Saying } from './lesson.ts'
 
 /** What the player steers with. `thumb` is touch with one thumb, where the game picks the strafe side. */
 export type Hand = 'keys' | 'touch' | 'thumb' | 'gamepad'
@@ -111,6 +112,36 @@ export const holdWord = (hand: Hand, key: number): string => {
         thumb: '',
         gamepad: isLeft ? 'Left stick left' : 'Left stick right',
     }[hand]
+}
+
+/** The one thing to notice while somebody else surfs, and why it works. `key` is the strafe key it is about. */
+export const noteText = (hand: Hand, { note, key }: Saying): string => {
+    const isLeft = key === LEFT
+    if (note === 'press') {
+        return {
+            keys: `W is let go. ${isLeft ? 'A' : 'D'} presses you against the ramp, and that holds you up.`,
+            touch: `${isLeft ? 'LEFT' : 'RIGHT'} presses you against the ramp, and that holds you up.`,
+            thumb: 'The game presses you against the ramp. That holds you up, so you only have to look.',
+            gamepad: 'The left stick presses you against the ramp, and that holds you up.',
+        }[hand]
+    }
+    if (note === 'jet') {
+        return 'The jet is for the way up. Let go at the top, so that it fills again.'
+    }
+    if (note === 'land') {
+        // It is read on the ramp, where doing it at once would push off it: so it says when. And looking alone turns
+        // nobody in the air. It takes the key on that side too, which the game holds for one thumb.
+        return {
+            keys: 'In the air, look where you want to land and hold the key on that side. It takes both.',
+            touch: 'In the air, look where you want to land and hold the button on that side. It takes both.',
+            thumb: 'Look where you want to land. In the air you go where you look.',
+            gamepad: 'In the air, look where you want to land and push the left stick there. It takes both.',
+        }[hand]
+    }
+    return {
+        bend: 'The ramp bends. Turn with it, and no faster than it does.',
+        glide: 'Skis have no friction: every slope down turns into speed.',
+    }[note]
 }
 
 export const AGAIN: Record<Hand, string> = {
