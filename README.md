@@ -97,7 +97,7 @@ Everybody who has a run has **Watch** and **Race** beside their name, you too.
 - While you watch, the bar says who it is, on which course and with what time. An arrow changes the surfer, another the
   course, and **Play this course** starts it. A run that is over starts again after 4 seconds.
 - **You see their hands,** as yours would be: thumbs on the real button layout, keys and a mouse, or two sticks. With one
-  thumb the sides are dashed, because the game holds them. The thumb slides as far as yours would have to.
+  thumb the sides are dashed, because the game holds them. The thumb slides as far as the view turns.
 - **Two or three notes a course say why it works,** when it happens: what holds you up on the first ramp, where to look
   before the first gap, how fast to turn in the first real bend. On skis it is the glide and the jet.
 - **The hand in the corner takes all of it away,** and it stays away until it is pressed again.

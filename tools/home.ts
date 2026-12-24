@@ -194,7 +194,7 @@ const fits = async (screen: Screen): Promise<void> => {
     await later.locator('[aria-label="The surfer before"]').click()
     await later.waitForSelector('[data-note="watching the bot"]')
     await later.waitForFunction(() => /holds you up/u.test(document.querySelector('.hint')?.textContent ?? ''))
-    const hands = '#shown-hands > :is(.touch-button:not(.tapped), .shown-caps), #hud .hint, .step, .watch-both, #watch > button'
+    const hands = '#shown-hands > :is(.touch-button:not(.tapped), .shown-caps, em), #hud .hint, .step, .watch-both, #watch > button'
     allInside(await boxes(later, hands), screen)
     await shot(later, `${screen.name} hands`)
     await later.context().close()
@@ -448,6 +448,20 @@ const CASES: [string, () => Promise<void>][] = [
             await page.waitForSelector('.count-in:not(:empty)')
             await page.waitForSelector('#watch', { state: 'hidden' })
             await page.context().close()
+
+            // Somebody else is on their way, and the run is taken over before they are here.
+            const other = await open(PHONE)
+            await other.tap('.line')
+            await other.waitForSelector('[data-note="watching the bot"]')
+            await clockPast(other, 1)
+            await other.evaluate(() => {
+                document.querySelector<HTMLElement>('[aria-label="The next surfer"]')?.click()
+                document.querySelector<HTMLElement>('.watch-take')?.click()
+            })
+            await other.waitForSelector('.count-in:not(:empty)')
+            await other.waitForTimeout(2000)
+            assert.ok(await other.locator('#watch').isHidden(), 'the run stays the player\'s')
+            await other.context().close()
         },
     ],
     [

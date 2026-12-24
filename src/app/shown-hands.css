@@ -42,7 +42,7 @@
 .shown-trail {
     position: absolute;
     left: var(--thumb, 74%);
-    bottom: calc(var(--floor) + 8px);
+    bottom: calc(var(--floor) + var(--thumb-up, 8px));
 }
 
 .shown-thumb {
@@ -129,12 +129,22 @@
     background: var(--warm);
 }
 
+/* Each trigger above the stick of the same hand. The middle, where the way goes, stays free. */
 #shown-hands[data-of='gamepad'] .shown-caps {
-    right: 0;
-    bottom: calc(var(--floor) + 78px);
-    left: 0;
-    justify-content: center;
+    position: static;
     font-size: 12px;
+}
+
+#shown-hands[data-of='gamepad'] .shown-caps b {
+    position: absolute;
+    bottom: calc(var(--floor) + 80px);
+    left: 26%;
+    white-space: nowrap;
+    translate: -50%;
+}
+
+#shown-hands[data-of='gamepad'] .shown-caps b + b {
+    left: 74%;
 }
 
 /* On a wide screen the hands stay near the middle: one look takes in both, and the ramp. */
@@ -145,8 +155,13 @@
         left: calc(50% + 190px);
     }
 
-    .shown-stick {
+    .shown-stick,
+    #shown-hands[data-of='gamepad'] .shown-caps b {
         left: calc(50% - 190px);
+    }
+
+    #shown-hands[data-of='gamepad'] .shown-caps b + b {
+        left: calc(50% + 190px);
     }
 
     /* A tablet is a phone for the thumbs: they stay where the buttons are. */
@@ -172,6 +187,11 @@
 }
 
 @media (height < 300px) {
+    /* The note has this room, and the sides stay dashed. */
+    #shown-hands em {
+        display: none;
+    }
+
     #shown-hands[data-of='keys'] .shown-caps {
         bottom: calc(var(--floor) + 4px);
     }

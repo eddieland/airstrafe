@@ -15,7 +15,13 @@ export interface Lesson {
     keys: () => number
     /** Degrees the view turned since this was last asked, to the left positive. */
     takeTurn: () => number
-    note: () => Note | null
+    note: () => Saying | null
+}
+
+/** `key` is the strafe key it is about, or 0. It stays what it was at that moment, whatever the hands do next. */
+export interface Saying {
+    note: Note
+    key: number
 }
 
 /** The surf ones in the order a course brings them, then those on skis. words.ts says them. */
@@ -30,6 +36,8 @@ const NOTE_MS = 4200
 const EDGE_AHEAD_S = 0.7
 /** Less of a turn than this does not need a word. */
 const BEND_LEFT = (18 * Math.PI) / 180
+/** Slower than this it is no slope yet. */
+const DOWNHILL = -60
 const TAPPED = [FORWARD, JUMP, SKI, JET]
 
 /** What is left of the ramp under the player: how far to its end, and how much it still turns. */
@@ -44,29 +52,30 @@ const restOfRamp = ({ course, lineIndex }: Run): { units: number; turn: number }
         : { units: last.s - from.s, turn: Math.abs(last.heading - from.heading) }
 }
 
-const dueNow = (run: Run, keys: number, said: ReadonlySet<Note>): Note | null => {
+const dueNow = (run: Run, keys: number, said: ReadonlySet<Note>): Saying | null => {
     const { mover, settings } = run
     const beside = run.course.line[run.lineIndex]
     if (run.phase !== 'running' || beside === undefined) {
         return null
     }
     if (settings.ski !== null) {
-        const rises = mover.velocity.y > 60
-        return rises && (keys & JET) !== 0 ? 'jet' : !rises && mover.onGround && (keys & SKI) !== 0 ? 'glide' : null
+        const { y } = mover.velocity
+        const note = y > 60 && (keys & JET) !== 0 ? 'jet' : y < DOWNHILL && mover.onGround && (keys & SKI) !== 0 ? 'glide' : null
+        return note === null ? null : { note, key: 0 }
     }
     if (beside.side === 0) {
         return null
     }
     if (!said.has('press')) {
         const into = beside.side === 1 ? LEFT : RIGHT
-        return mover.onRamp && (keys & (LEFT | RIGHT | FORWARD)) === into ? 'press' : null
+        return mover.onRamp && (keys & (LEFT | RIGHT | FORWARD)) === into ? { note: 'press', key: into } : null
     }
     const { units, turn } = restOfRamp(run)
     const { x, z } = mover.velocity
     if (!said.has('land') && units < Math.hypot(x, z) * EDGE_AHEAD_S) {
-        return 'land'
+        return { note: 'land', key: 0 }
     }
-    return turn > BEND_LEFT && mover.onRamp ? 'bend' : null
+    return turn > BEND_LEFT && mover.onRamp ? { note: 'bend', key: 0 } : null
 }
 
 export const createLesson = (): Lesson => {
@@ -77,7 +86,7 @@ export const createLesson = (): Lesson => {
     let yaw: number | null = null
     let turned = 0
     const said = new Set<Note>()
-    let note: Note | null = null
+    let note: Saying | null = null
     let noteMs = 0
     let from = 0
 
@@ -110,15 +119,16 @@ export const createLesson = (): Lesson => {
             ;({ yaw } = input)
 
             noteMs += wallMs
-            if (note !== null && noteMs > NOTE_MS) {
+            // After a fall it is about something that is no longer there.
+            if (note !== null && (noteMs > NOTE_MS || run.news === 'fall')) {
                 note = null
             }
             if (note === null && run.timeMs >= from) {
                 const due = dueNow(run, input.keys, said)
-                if (due !== null && !said.has(due)) {
+                if (due !== null && !said.has(due.note)) {
                     note = due
                     noteMs = 0
-                    said.add(due)
+                    said.add(due.note)
                 }
             }
         },

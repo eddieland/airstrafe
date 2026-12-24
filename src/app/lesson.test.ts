@@ -10,10 +10,12 @@ import { createRun, createRunner, replay } from '../core/run.ts'
 import type { Run } from '../core/run.ts'
 import { PRESETS } from '../core/settings.ts'
 import type { PresetId } from '../core/settings.ts'
+import { inputsOf, playTry } from '../ladder/board.ts'
+import { PEOPLE } from '../ladder/people.ts'
 import { unpackSteps } from '../ladder/plans.ts'
 import type { PlanFile } from '../ladder/plans.ts'
 import { createLesson } from './lesson.ts'
-import type { Note } from './lesson.ts'
+import type { Note, Saying } from './lesson.ts'
 import { copyRun, restOf } from './moment.ts'
 import { noteText } from './words.ts'
 
@@ -23,27 +25,44 @@ interface Said {
     timeMs: number
     lineIndex: number
 }
-const watch = (course: CourseId, preset: PresetId, each: (run: Run, keys: number, turn: number) => void): Said[] => {
+const watch = (
+    course: CourseId,
+    preset: PresetId,
+    each: (run: Run, keys: number, turn: number, note: Saying | null) => void,
+    who?: (run: Run) => Input,
+): Said[] => {
     const settings = PRESETS[preset]
     const run = createRun(makeCourse(course, settings), settings)
     const step = createRunner(run.course, settings)
-    const bot = makeBot(settings, 'expert', 1)
+    const bot = who ?? makeBot(settings, 'expert', 1)
     const lesson = createLesson()
     lesson.begin(900)
     const said: Said[] = []
-    let last: Note | null = null
-    while (run.phase !== 'finished') {
+    let last: Saying | null = null
+    // Not everybody gets there: two minutes of anybody are enough.
+    for (let i = 0; run.phase !== 'finished' && i < 12_000; i += 1) {
         const input = bot(run)
         step(run, input)
         lesson.after(run, input)
         const note = lesson.note()
         if (note !== null && note !== last) {
-            said.push({ note, timeMs: run.timeMs, lineIndex: run.lineIndex })
+            said.push({ note: note.note, timeMs: run.timeMs, lineIndex: run.lineIndex })
         }
         last = note
-        each(run, lesson.keys(), lesson.takeTurn())
+        each(run, lesson.keys(), lesson.takeTurn(), note)
     }
     return said
+}
+
+/** A recording as somebody who plays it. */
+const playedBack = (inputs: readonly number[]): ((run: Run) => Input) => {
+    const steps: Input[] = []
+    for (let i = 0; i + 2 < inputs.length; i += 3) {
+        for (let n = inputs[i] ?? 0; n > 0; n -= 1) {
+            steps.push({ yaw: inputs[i + 1] ?? 0, keys: inputs[i + 2] ?? 0 })
+        }
+    }
+    return ({ tick }) => steps[tick] ?? { yaw: 0, keys: 0 }
 }
 
 test('a course has two or three things to say, each once and at its moment', () => {
@@ -84,10 +103,42 @@ test('what the hands show is what they did, without the flicker', () => {
     assert.ok(Math.abs(turned - 5) < 6, `turned ${turned}`)
 })
 
+test('a note stays true while it is read, also for those who press the wrong key and fall', () => {
+    let falls = 0
+    for (const id of ['pip', 'moss', 'dozer', 'juno'] as const) {
+        const person = PEOPLE.find((one) => one.id === id)
+        assert.ok(person !== undefined)
+        const who = { person, seed: 4242, courseId: 'first-light' as const, settings: PRESETS.easy }
+        const tries = [playTry(who, [], 0)]
+        const texts = new Set<string>()
+        let said = 0
+        let before: Saying | null = null
+        const each = (run: Run, _keys: number, _turn: number, note: Saying | null): void => {
+            if (note !== null && note !== before) {
+                said += 1
+                if (note.note === 'press') {
+                    assert.equal(note.key, run.course.line[run.lineIndex]?.side === 1 ? LEFT : RIGHT)
+                }
+            }
+            if (note !== null) {
+                texts.add(noteText('keys', note))
+            }
+            if (run.news === 'fall') {
+                falls += 1
+                assert.notEqual(note, before ?? 0, `${id} fell, and the note is still there`)
+            }
+            before = note
+        }
+        watch('first-light', 'easy', each, playedBack(inputsOf(who, tries, 0)))
+        assert.equal(texts.size, said, id)
+    }
+    assert.ok(falls > 0)
+})
+
 test('every note is said in the words of the hand, and names no key a hand does not have', () => {
     for (const note of ['press', 'land', 'bend', 'glide', 'jet'] as const) {
         for (const hand of ['keys', 'touch', 'thumb', 'gamepad'] as const) {
-            const text = noteText(hand, note, LEFT)
+            const text = noteText(hand, { note, key: LEFT })
             assert.ok(text.length > 20 && text.length < 90, text)
             assert.ok(hand === 'keys' || !/\b[WD]\b|\bA\b(?= p)|Space|Shift/u.test(text), text)
             assert.ok(hand === 'touch' || !/\b(LEFT|RIGHT|SKI)\b/u.test(text), text)
@@ -102,15 +153,9 @@ test('a run taken over in the middle goes on to the last bit as it would have', 
     const inputs = unpackSteps(file.plans.at(-1)?.steps ?? '')
     const settings = PRESETS.cs16
     const course = makeCourse('long-water', settings)
-    const steps: Input[] = []
-    for (let i = 0; i + 2 < inputs.length; i += 3) {
-        for (let n = inputs[i] ?? 0; n > 0; n -= 1) {
-            steps.push({ yaw: inputs[i + 1] ?? 0, keys: inputs[i + 2] ?? 0 })
-        }
-    }
     const run = createRun(course, settings)
     const step = createRunner(course, settings)
-    const who = ({ tick }: Run): Input => steps[tick] ?? { yaw: 0, keys: 0 }
+    const who = playedBack(inputs)
     let from: Run | null = null
     while (run.phase !== 'finished') {
         step(run, who(run))

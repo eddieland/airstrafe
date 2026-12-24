@@ -36,7 +36,9 @@ export interface Sparks {
     /** What the run being played is for. Null is the timed game, in which nothing here does anything. */
     use: () => SparkUse | null
     begin: (use: SparkUse | null, course: Course, run: Run) => void
-    restart: (run: Run) => void
+    /** With `kept` the run goes on from the middle, and what was fetched until there stays fetched. */
+    restart: (run: Run, kept?: Haul | null) => void
+    haul: () => Haul
     /** After every step of the run. */
     after: (run: Run) => void
     /** After a finish: whether it is the best with these sparks. Kept when `counts`. */
@@ -105,8 +107,8 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
         }
     }
 
-    const restart = (run: Run): void => {
-        haul = createHaul(sparks, run)
+    const restart = (run: Run, kept: Haul | null = null): void => {
+        haul = kept === null ? createHaul(sparks, run) : structuredClone(kept)
         fresh = []
         heat = 0
         kick = 0
@@ -133,6 +135,7 @@ export const createSparks = (scene: Scene, hud: HTMLElement, sound: Sound): Spar
             restart(run)
         },
         restart,
+        haul: () => structuredClone(haul),
         after(run) {
             if (use === null) {
                 return

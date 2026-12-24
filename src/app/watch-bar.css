@@ -136,11 +136,12 @@ html[data-hand='gamepad'] #watch :focus {
 
 @media (orientation: landscape) and (width < 640px) {
     .watch-bar {
-        grid-template-columns: 1fr 1fr 180px;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 146px;
+        column-gap: 4px;
     }
 
     .step {
-        font-size: 16px;
+        font-size: 15px;
     }
 
     .step span {
@@ -187,7 +188,7 @@ body:has(#watch:not([hidden])) #hud {
     /* Who this is, for the first moments. The sun can be right behind it. */
     .hint:not(:empty) {
         width: max-content;
-        max-width: min(88vw, 480px);
+        max-width: min(88vw, 22em);
         padding: 6px 14px;
         border-radius: 12px;
         background: rgb(6 16 26 / 60%);
@@ -214,6 +215,13 @@ body:has(#watch:not([hidden])) #hud {
     }
 }
 
+/* On a phone's side the energy of the jet stands above the button for it. */
+@media (orientation: landscape) and (height < 500px) {
+    body:has(#watch:not([hidden])) #hud .energy {
+        top: 38%;
+    }
+}
+
 @media (height < 300px) {
     .watch-bar {
         padding-top: 14px;
@@ -223,10 +231,15 @@ body:has(#watch:not([hidden])) #hud {
         display: none;
     }
 
+    /* The bar says who it is. */
+    body:has(#watch:not([hidden])) #hud .clock::after {
+        display: none;
+    }
+
     /* Between the clock and the hands, and between the two corners. */
     body:has(#watch:not([hidden])) #hud .hint:not(:empty) {
-        top: calc(var(--edge-top) + 47px);
-        max-width: calc(100vw - 2 * (var(--edge-left) + 48px));
+        top: calc(var(--edge-top) + 29px);
+        max-width: 350px;
         padding-block: 2px;
         font-size: 15px;
     }

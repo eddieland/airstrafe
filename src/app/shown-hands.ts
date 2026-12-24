@@ -26,9 +26,12 @@ const BITS: Partial<Record<ButtonId, number>> = { left: LEFT, right: RIGHT, ski:
 /** As far as a thumb slides before it lifts and starts again, and how long that takes. */
 const STROKE_PX = 62
 const LIFT_MS = 150
+/** Half a thumb. */
+const THUMB_REACH = 26
 /** How far a stick is drawn to move. */
 const STICK_PX = 20
 const STICK_EASE_MS = 90
+const byThumbs = (hand: Hand): boolean => hand === 'touch' || hand === 'thumb'
 /** The bar has room for the speed on top. The hands stand on either side of it. */
 const BAR_ROOM = 40
 const LOW_BAR_ROOM = 10
@@ -129,8 +132,13 @@ export const createShownHands = (root: HTMLElement, bar: HTMLElement): ShownHand
         }
         const strafe = buttons.filter(({ group }) => group === 'strafe')
         const inItsWay = skiing ? buttons.filter(({ x: at, keys }) => at > width / 2 && keys !== 0) : []
-        const free = Math.min(width * 0.74, ...inItsWay.map(({ x: at, r }) => at - r - 56))
-        root.style.setProperty('--thumb', `${free}px`)
+        const others = buttons.filter(({ x: at }) => at <= width / 2)
+        const beside = Math.min(width * 0.74, ...inItsWay.map(({ x: at, r }) => at - r - 56))
+        const room = beside - THUMB_REACH > Math.max(0, ...others.map(({ x: at, r }) => at + r))
+        // Held upright there is no room beside them: above them then.
+        const above = height - floor - Math.min(...inItsWay.map(({ y, r }) => y - r))
+        root.style.setProperty('--thumb', `${room ? beside : width * 0.74}px`)
+        root.style.setProperty('--thumb-up', `${room ? 8 : above + 10}px`)
         if (byGame && strafe.length > 0) {
             const note = make('em', 'the game holds it')
             const top = Math.min(...strafe.map(({ y, r }) => y - r))
@@ -145,7 +153,7 @@ export const createShownHands = (root: HTMLElement, bar: HTMLElement): ShownHand
     }
 
     const slideThumb = (turnDeg: number, elapsedMs: number): void => {
-        // On a phone it slides as far as the viewer's own would have to.
+        // On a phone as far as a drag that gets no help: with help the viewer's own goes further for the same turn.
         const perPx = DRAG_DEG_PER_PX * (look?.hand === 'keys' ? 1 : (look?.dragSpeed ?? 1))
         if (liftMs > 0) {
             liftMs -= elapsedMs
@@ -197,8 +205,10 @@ export const createShownHands = (root: HTMLElement, bar: HTMLElement): ShownHand
             }
             if (keys !== held) {
                 held = keys
+                // One thumb has both buttons, and it is on one of them.
+                const seen = byThumbs(look.hand) && (keys & JET) !== 0 ? keys & ~SKI : keys
                 for (const { element, bit } of lamps) {
-                    element.classList.toggle('on', (keys & bit) !== 0)
+                    element.classList.toggle('on', (seen & bit) !== 0)
                 }
             }
             if (look.hand === 'gamepad') {

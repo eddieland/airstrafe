@@ -1,6 +1,6 @@
 import type { Course } from '../core/course.ts'
 import { JET, LEFT, SKI } from '../core/move.ts'
-import type { Note } from './lesson.ts'
+import type { Saying } from './lesson.ts'
 
 /** What the player steers with. `thumb` is touch with one thumb, where the game picks the strafe side. */
 export type Hand = 'keys' | 'touch' | 'thumb' | 'gamepad'
@@ -114,8 +114,8 @@ export const holdWord = (hand: Hand, key: number): string => {
     }[hand]
 }
 
-/** The one thing to notice while somebody else surfs, and why it works. `key` is the strafe key they hold. */
-export const noteText = (hand: Hand, note: Note, key: number): string => {
+/** The one thing to notice while somebody else surfs, and why it works. `key` is the strafe key it is about. */
+export const noteText = (hand: Hand, { note, key }: Saying): string => {
     const isLeft = key === LEFT
     if (note === 'press') {
         return {
@@ -128,8 +128,16 @@ export const noteText = (hand: Hand, note: Note, key: number): string => {
     if (note === 'jet') {
         return 'The jet is for the way up. Let go at the top, so that it fills again.'
     }
+    if (note === 'land') {
+        // Looking alone turns nobody in the air. It takes the key on that side too, which the game holds for one thumb.
+        return {
+            keys: 'Look where you want to land, and hold the key on that side. Together they turn you.',
+            touch: 'Look where you want to land, and hold the button on that side. Together they turn you.',
+            thumb: 'Look where you want to land. In the air you go where you look.',
+            gamepad: 'Look where you want to land, and push the left stick there too. Together they turn you.',
+        }[hand]
+    }
     return {
-        land: 'Look where you want to land. In the air you go where you look.',
         bend: 'The ramp bends. Turn with it, and no faster than it does.',
         glide: 'Skis have no friction: every slope down turns into speed.',
     }[note]

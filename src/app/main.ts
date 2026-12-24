@@ -9,6 +9,7 @@ import { createRun, createRunner, record, replay } from '../core/run.ts'
 import type { Run } from '../core/run.ts'
 import { clonePreset, steppingOf } from '../core/settings.ts'
 import type { Settings } from '../core/settings.ts'
+import type { Haul } from '../core/sparks.ts'
 import { createControllerReader, findController, LOOK_DEG_PER_S } from '../input/gamepad.ts'
 import type { ControllerAction } from '../input/gamepad.ts'
 import type { ButtonId } from '../input/pad.ts'
@@ -92,7 +93,7 @@ interface Session {
      * Where the player took over from whoever they watched. Every restart comes back to it, and nothing that is kept
      * comes out of such a run: no best time, no practice for the others.
      */
-    from: { run: Run; yaw: number; chosen: Chosen } | null
+    from: { run: Run; yaw: number; haul: Haul; chosen: Chosen } | null
     /** The run to race: found once, then replayed from its inputs at every restart. */
     rival: Rival | null
     ghost: { run: Run; next: () => boolean } | null
@@ -260,7 +261,7 @@ const restart = (): void => {
     overMs = 0
     // There is little to say about the bot. The others get a moment for the words about them.
     lesson.begin(viewing?.who === 'bot' ? 900 : 3000)
-    sparks.restart(session.run)
+    sparks.restart(session.run, from?.haul)
     view.clearGhost()
     hud.clear()
     hands.reset()
@@ -579,7 +580,7 @@ const frame = (elapsedMs: number): void => {
         keys: countInMs > 0 ? keysHeld(run) : sent,
         watching: session.bot === null ? null : (watched ?? THE_BOT),
         about: watchedAbout,
-        note: viewing === null ? null : note === null ? '' : noteText(now, note, lesson.keys() & (LEFT | RIGHT)),
+        note: viewing === null ? null : note === null ? '' : noteText(now, note),
         ghost: rival?.label ?? '',
         hand: now,
         goes: hands.goes(),
@@ -949,8 +950,11 @@ const takeOver = (): void => {
         playWatched()
         return
     }
+    // Another surfer or course may be on its way. It is this run now, and this course.
+    asked += 1
+    choices.course = PLACES.find(({ id }) => id === session.course.spec.id)?.id ?? choices.course
     const label = watched ?? THE_BOT
-    const from = { run: copyRun(run), yaw, chosen: viewing.chosen }
+    const from = { run: copyRun(run), yaw, haul: sparks.haul(), chosen: viewing.chosen }
     session = {
         ...session,
         from,
