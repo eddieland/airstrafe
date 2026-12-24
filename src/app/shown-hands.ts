@@ -85,6 +85,8 @@ export const createShownHands = (root: HTMLElement, bar: HTMLElement): ShownHand
         root.dataset['of'] = hand
         const floor = bar.offsetHeight - (height < 300 ? LOW_BAR_ROOM : BAR_ROOM)
         root.style.setProperty('--floor', `${floor}px`)
+        root.style.removeProperty('--thumb')
+        root.style.removeProperty('--thumb-up')
         if (hand === 'gamepad') {
             const left = make('div', '', 'shown-stick')
             const right = make('div', '', 'shown-stick')

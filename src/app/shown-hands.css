@@ -192,6 +192,16 @@
         display: none;
     }
 
+    /* Beside its stick, away from the middle: above it is the note. */
+    #shown-hands[data-of='gamepad'] .shown-caps b {
+        bottom: calc(var(--floor) + 26px);
+        translate: calc(-100% - 40px);
+    }
+
+    #shown-hands[data-of='gamepad'] .shown-caps b + b {
+        translate: 40px;
+    }
+
     #shown-hands[data-of='keys'] .shown-caps {
         bottom: calc(var(--floor) + 4px);
     }

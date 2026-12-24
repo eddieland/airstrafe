@@ -129,12 +129,13 @@ export const noteText = (hand: Hand, { note, key }: Saying): string => {
         return 'The jet is for the way up. Let go at the top, so that it fills again.'
     }
     if (note === 'land') {
-        // Looking alone turns nobody in the air. It takes the key on that side too, which the game holds for one thumb.
+        // It is read on the ramp, where doing it at once would push off it: so it says when. And looking alone turns
+        // nobody in the air. It takes the key on that side too, which the game holds for one thumb.
         return {
-            keys: 'Look where you want to land, and hold the key on that side. Together they turn you.',
-            touch: 'Look where you want to land, and hold the button on that side. Together they turn you.',
+            keys: 'In the air, look where you want to land and hold the key on that side. It takes both.',
+            touch: 'In the air, look where you want to land and hold the button on that side. It takes both.',
             thumb: 'Look where you want to land. In the air you go where you look.',
-            gamepad: 'Look where you want to land, and push the left stick there too. Together they turn you.',
+            gamepad: 'In the air, look where you want to land and push the left stick there. It takes both.',
         }[hand]
     }
     return {
