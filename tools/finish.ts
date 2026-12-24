@@ -87,6 +87,18 @@ const shot = async (page: Page, name: string): Promise<void> => {
         await page.screenshot({ path: `${folder}/${name.replaceAll(/\W+/gu, '-')}.png` })
     }
 }
+/** Until the watched ramp has gone by and begins again. Seen frame by frame, so it does not matter when one starts to look. */
+const comesAgain = async (page: Page): Promise<void> => {
+    await fast(page, true)
+    await page.evaluate(() => void Object.assign(globalThis, { latest: 0 }))
+    await page.waitForFunction(() => {
+        const now = Number(document.querySelector('.clock')?.textContent)
+        const latest = Math.max(now, Number(Reflect.get(globalThis, 'latest')))
+        Object.assign(globalThis, { latest })
+        return now < latest - 1
+    })
+    await fast(page, false)
+}
 const inARun = async (page: Page): Promise<void> => {
     await page.waitForSelector('#finish', { state: 'hidden' })
     assert.ok(await page.locator('#home').isHidden())
@@ -139,7 +151,7 @@ const SCREENS: [string, Setting][] = [
 ]
 
 const plug = (page: Page): Promise<void> =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
         const pad = {
             index: 0,
             connected: true,
@@ -149,6 +161,10 @@ const plug = (page: Page): Promise<void> =>
         }
         Object.assign(globalThis, { madeUpPad: pad })
         navigator.getGamepads = () => [pad] as unknown as (Gamepad | null)[]
+        // The game has to see it with nothing pressed first: a button that is down by then is how it connects.
+        for (let i = 0; i < 2; i += 1) {
+            await new Promise((done) => requestAnimationFrame(done))
+        }
     })
 const press = async (page: Page, button: number): Promise<void> => {
     for (const pressed of [true, false]) {
@@ -243,11 +259,7 @@ const CASES: [string, () => Promise<Page>][] = [
             const from = await clock(page)
             assert.ok(Number(ramp) === 1 || from > 2, `not from the start: ${from}`)
             await shot(page, 'the spot watched')
-            await page.waitForFunction((least) => Number(document.querySelector('.clock')?.textContent) > least, from + 1)
-            // Over and over.
-            await fast(page, true)
-            await page.waitForFunction((was) => Number(document.querySelector('.clock')?.textContent) < was, from + 0.9)
-            await fast(page, false)
+            await comesAgain(page)
             // And back to how it went, also in the dark moment between two times.
             const time = await page.locator('#finish h2').textContent()
             await page.evaluate(() => {
@@ -304,14 +316,7 @@ const CASES: [string, () => Promise<Page>][] = [
             await page.waitForTimeout(400)
             await page.tap('.ramps li:nth-child(4) .watch')
             await page.waitForSelector('#watch:not([hidden])')
-            const from = await clock(page)
-            await fast(page, true)
-            for (const over of [true, false]) {
-                await page.waitForFunction(
-                    ([least, past]) => Number(document.querySelector('.clock')?.textContent) > least === past,
-                    [from + 2, over] as const,
-                )
-            }
+            await comesAgain(page)
             return page
         },
     ],

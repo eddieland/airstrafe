@@ -76,7 +76,8 @@ quote a speed from them.
   function exists before you call it, and add what else is missing to `tools/without.ts`.
 - **A frame's cost is measured before and after, on one machine** (`npm run frames`), never quoted as a phone's speed.
 - **A test can be too fast.** For 0.4 s after a screen changes, the game ignores a press where the last one was: it takes
-  it for a double press. A test that presses there has to wait that out, or it fails only where drawing is quick. Close
+  it for a double press. A test that presses there has to wait that out, or it fails only where drawing is quick. A
+  controller plugged in with a button down has not pressed it: draw two frames before the first press. Close
   a failed test's page too: it goes on drawing and slows down every test after it.
 - There is no linter or formatter. Match the file you are in: 4 spaces, single quotes, no semicolons; relative imports
   end in `.ts`.

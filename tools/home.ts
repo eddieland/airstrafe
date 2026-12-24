@@ -218,7 +218,7 @@ const swipe = async (page: Page, from: [number, number], by: number): Promise<vo
 }
 
 const plug = (page: Page): Promise<void> =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
         const pad = {
             index: 0,
             connected: true,
@@ -228,6 +228,10 @@ const plug = (page: Page): Promise<void> =>
         }
         Object.assign(globalThis, { madeUpPad: pad })
         navigator.getGamepads = () => [pad] as unknown as (Gamepad | null)[]
+        // The game has to see it with nothing pressed first: a button that is down by then is how it connects.
+        for (let i = 0; i < 2; i += 1) {
+            await new Promise((done) => requestAnimationFrame(done))
+        }
     })
 const press = async (page: Page, ...buttons: number[]): Promise<void> => {
     for (const button of buttons) {
