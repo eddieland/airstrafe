@@ -55,6 +55,22 @@ export const createRun = (course: Course, settings: Settings): Run => ({
     news: 'none',
 })
 
+/** The run as it is now, to go on from more than once. The course and the ramps in it are shared, and never change. */
+export const copyRun = (run: Run): Run => {
+    const { mover } = run
+    return {
+        ...run,
+        mover: {
+            ...mover,
+            position: { ...mover.position },
+            velocity: { ...mover.velocity },
+            rampNormal: { ...mover.rampNormal },
+        },
+        fallsBySection: [...run.fallsBySection],
+        splitsMs: [...run.splitsMs],
+    }
+}
+
 const placeAtStart = (run: Run): void => {
     Object.assign(run.mover, createMover(run.course.spawn))
     run.phase = 'ready'
@@ -95,7 +111,7 @@ const sideways = vec(0, 0, 0)
  * The strafe assist: while the right key is held on a ramp, or either in a gap, it nudges
  * sideways toward the line. The wrong key gets no help, and neither does W: those are the lesson.
  */
-const nudge = (run: Run, input: Input, beside: LinePoint, dt: number): void => {
+export const nudge = (run: Run, input: Input, beside: LinePoint, dt: number): void => {
     const { mover } = run
     const strafe = input.keys & (LEFT | RIGHT)
     const wanted = beside.side === 0 ? strafe : beside.side === 1 ? LEFT : RIGHT

@@ -87,6 +87,13 @@ export const sectionHint = (hand: Hand, course: Course, index: number): string =
     return hand === 'keys' ? own : (HINTS[hand][course.spec.id]?.sections[index] ?? own)
 }
 
+/** Off the line by this much, at a ramp of normal width, is worth a word. */
+export const TOO_HIGH_UNITS = 45
+export const TOO_LOW_UNITS = 55
+
+/** On the first ramp, while the light is there or about to be: what it is. */
+export const LANDING_HINT = 'The ring is where you are going. Keep it on the arrows.'
+
 /** A course that does not teach says nothing at its start, but only a keyboard player can be expected to find W. */
 const goHint = (hand: Exclude<Hand, 'keys'>): string =>
     ({ touch: 'Hold LEFT to go.', thumb: 'Tap to go.', gamepad: 'Push the left stick to go.' })[hand]

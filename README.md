@@ -38,6 +38,7 @@ npm run shots
 npm run phone -- --shots /tmp/phone
 npm run home -- --shots /tmp/home
 npm run ladder -- --course first-light
+npm run teach
 npm run alien -- --course first-light --preset cs16 --minutes 5
 npm run frames -- watching
 npm run film -- /tmp/film "course=long-water&preset=easy" --watch Alien --desk --size 1280x720 --to 35
@@ -247,6 +248,36 @@ bottom. Surfing is never holding still, and the hint did not say so. So:
   fall ("You fell. Hold A.");
 - a test plays that obedient first player, looking anywhere from 1° into the ramp to 8° away, and it must finish clean
   on Easy.
+
+### The ring, and a hand that knows nothing
+
+A ring of light on the ramp shows where you are going. In the air it is where you will come down, and on the blunt front
+of the next ramp it is red with a bar. On a ramp it is half a second ahead, **only while you are leaving the line**: who
+surfs well sees a bare ramp. It lies in the world, not on the screen, and it is part of the help: with the strafe assist
+at 0, as on 1.6 and Modern, there is none.
+
+The bots cannot say what it is worth, because they know the line by heart. `npm run teach` sends somebody who does not:
+they hold the key the hint names, look along the ramp a few degrees off, and turn when a word or the ring says so, 0.3 to
+0.65 seconds late. Easy, 100 runs a row, 25 on Long Water:
+
+| Course      | Strafe assist | Without the ring: clean, falls a run | With it    |
+| ----------- | ------------- | ------------------------------------ | ---------- |
+| First Light | 0.6, as Easy  | 82%, 0.22                            | 98%, 0.02  |
+| First Light | 0.3           | 11%, 2.74                            | 66%, 0.42  |
+| Long Water  | 0.6, as Easy  | 0%, 17.88                            | 8%, 2.60   |
+
+- **Showing only the landing was worth nothing.** The flights of First Light last half a second, and what decides them is
+  how high you leave the ramp before. The gain is all in the light on the ramp.
+- **One better number was thrown away.** With the ring at every small hop the falls went down too, but most of those
+  marks were under the player's feet, where the screen has ended and only a bot can look.
+- **Nearly every fall is the same one:** too low at the end of a ramp, then into the front of the next. Without the
+  assist a beginner who leaves more than 45 units below the line lands about one time in ten, and above it nearly always.
+  So with the ring there, the coach no longer says "Too high" in the last 0.7 seconds of a ramp. "Too low" stays.
+- **It sees only what is on the screen:** a ring outside an upright phone's picture, looking straight ahead, is not there.
+- **What this hand cannot say:** whether a person sees the ring, understands it, or finds it in the way. It obeys at once
+  and never looks at anything else. Its limits are set by hand.
+
+The forecast plays the run on, unseen, in coarse steps (`src/core/flight.ts`): 0.01 to 0.08 ms a time on this kind of machine.
 
 ### Skis
 

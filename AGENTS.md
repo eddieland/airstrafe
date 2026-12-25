@@ -25,6 +25,7 @@ npm run verify                     # check, then the build: the gate, as CI runs
 node --test src/core/run.test.ts   # one test file; add --test-name-pattern "words" for one test
 npm run measure -- --course first-light --preset easy --runs 20   # the bot's clean runs; README quotes 200 a row
 npm run ladder -- --course first-light   # the same for the people on the ladder
+npm run teach                      # what the help is worth to a hand that does only what it says: half a minute
 npm run shots -- board             # one picture, taken again into shots/, which is committed
 npm run phone -- small-iphone      # plays on emulated phones with that in their name; --shots <folder> keeps pictures
 npm run home                       # the first screen on eight screens, now and grown, under a minute; CI runs it too
@@ -79,7 +80,8 @@ quote a speed from them.
 ## Traps
 
 - The bot corrects itself, so it hides flaws in what the game tells a player. The test in `src/core/run.test.ts` that
-  does just what the hints say guards that: keep it passing on Easy.
+  does just what the hints say guards that: keep it passing on Easy. Measure what teaches with `npm run teach`, and
+  give that hand only what is on the screen, at a size and a place an eye would find.
 - A change to movement, a preset, a course or an assist changes the README's tables and breaks Alien's stored runs
   (`src/ladder/plans`), which a test replays to the millisecond. Measure before and after with the same command
   (`npm run measure`, `npm run ladder`) and update the tables.

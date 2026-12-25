@@ -1,11 +1,13 @@
 import './style.css'
 import './sparks.css'
 import type { Course } from '../core/course.ts'
+import { createForecast, needed } from '../core/flight.ts'
+import type { Landing } from '../core/flight.ts'
 import { angleBetween, clamp, stepsFromRadians, vec } from '../core/math.ts'
 import { BACK, FORWARD, JET, JUMP, LEFT, RESPAWN, RIGHT, SKI } from '../core/move.ts'
 import type { Input } from '../core/move.ts'
 import { makeBot, makeCourse, playBot } from '../core/play.ts'
-import { createRun, createRunner, record, replay } from '../core/run.ts'
+import { copyRun, createRun, createRunner, record, replay } from '../core/run.ts'
 import type { Run } from '../core/run.ts'
 import { clonePreset, steppingOf } from '../core/settings.ts'
 import type { Settings } from '../core/settings.ts'
@@ -25,9 +27,10 @@ import type { Arrival } from './finish.ts'
 import { focused, layerNow, moveFocus, slide } from './focus.ts'
 import { createHome } from './home.ts'
 import { clockText, createHud, THE_BOT } from './hud.ts'
+import { createLandingMark } from './landing.ts'
 import { createLesson } from './lesson.ts'
 import { MODES, PLACES } from './lists.ts'
-import { copyRun, restOf } from './moment.ts'
+import { restOf } from './moment.ts'
 import { makeNoticeDoor } from './notice.ts'
 import { beatAt, COUNT_IN_MS, createPauseScreen } from './pause.ts'
 import { createPlaySheet } from './play-sheet.ts'
@@ -77,6 +80,7 @@ const view = await createView(canvas, params.has('gl'))
 const hud = createHud(element('hud'))
 const sound = createSound()
 const sparks = createSparks(view.scene, element('hud'), sound)
+const landingMark = createLandingMark(view.scene)
 
 interface Rival extends RivalRun {
     who: Against
@@ -93,6 +97,8 @@ interface Session {
     settings: Settings
     run: Run
     step: (run: Run, input: Input) => void
+    /** Where the player is going. Null where nothing helps: the strafe assist is the one slider for all help. */
+    forecast: ((run: Run, input: Input) => Landing | null) | null
     inputs: number[]
     /**
      * Where the player took over from whoever they watched. Every restart comes back to it, and nothing that is kept
@@ -191,6 +197,7 @@ const makeSession = (makeBotNow: Session['makeBot'], raced: boolean): Session =>
         settings,
         run,
         step: createRunner(course, settings),
+        forecast: settings.difficulty.strafeAssist > 0 ? createForecast(course, settings) : null,
         inputs: [],
         from: null,
         rival,
@@ -245,6 +252,7 @@ let pitch = LEVEL
 let keys = 0
 /** What the last step was given, whichever hand it came from. */
 let sent = 0
+let sentYaw = 0
 let playing = false
 /** What is left of the count before a run goes on. Nobody can hold the right key the moment a screen goes away. */
 let countInMs = 0
@@ -278,6 +286,7 @@ const restart = (): void => {
     finish.show(null)
     sparks.restart(session.run, from?.haul)
     view.clearGhost()
+    landingMark.clear()
     hud.clear()
     hands.reset()
     owedMs = 0
@@ -347,6 +356,7 @@ const tick = (yawNow: number): void => {
         keys: keysHeld(run),
     }
     sent = input.keys
+    sentYaw = input.yaw
     Object.assign(before, run.mover.position)
     if (
         run.phase === 'ready' &&
@@ -595,6 +605,20 @@ const showHand = (): void => {
 /** Behind the finish the world gets slower, and rests. */
 const paceNow = (): number => clamp(1 - overMs / GLIDE_MS, 0, 1)
 
+/** While the game counts in, no step has sent what the hands hold now. */
+const keysNow = (): number => (countInMs > 0 ? keysHeld(session.run) : sent)
+
+/** Not over the lights to collect, which show the way by themselves, and not for Alien, who shows nobody how. */
+const landingNow = (): Landing | null => {
+    const { forecast, run } = session
+    const teaches = playing && sparks.use() === null && viewing?.who !== 'alien'
+    if (!teaches || forecast === null) {
+        return null
+    }
+    // Over somebody else's run the camera looks where they go, and not where they look.
+    return forecast(run, { yaw: session.bot === null ? stepsFromRadians(yaw) : sentYaw, keys: keysNow() })
+}
+
 const frame = (elapsedMs: number): void => {
     readHands(elapsedMs)
     if (playing && countInMs > 0) {
@@ -642,6 +666,8 @@ const frame = (elapsedMs: number): void => {
         ghostAt.z = mix(ghostBefore.z, ghost.run.mover.position.z, part)
     }
     const apart = Math.hypot(ghostAt.x - eye.x, ghostAt.y - eye.y, ghostAt.z - eye.z)
+    const landing = landingNow()
+    landingMark.draw(landing, view.camera, elapsedMs)
     const kick = sparks.draw(view.camera, v, elapsedMs)
     view.draw({
         eye,
@@ -660,7 +686,7 @@ const frame = (elapsedMs: number): void => {
     }
     const note = shows ? lesson.note() : null
     const wanted = hud.update(run, {
-        keys: countInMs > 0 ? keysHeld(run) : sent,
+        keys: keysNow(),
         watching: session.bot === null ? null : (watched ?? THE_BOT),
         about: watchedAbout,
         note: viewing === null ? null : note === null ? '' : noteText(now, note),
@@ -668,6 +694,7 @@ const frame = (elapsedMs: number): void => {
         hand: now,
         goes: hands.goes(),
         countIn: beatAt(countInMs),
+        light: session.forecast === null || sparks.use() !== null ? null : landing === null ? 0 : needed(landing),
         highIsFine: sparks.use() === 'dare',
     })
     if (now === 'touch' || now === 'thumb') {
