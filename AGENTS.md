@@ -106,3 +106,4 @@ quote a speed from them.
 - `README.md`: controls, the address's parameters, what is in the game, what was measured, what nobody has checked.
 - `docs/RESEARCH.md`: where every movement number comes from, before you change one.
 - `docs/SPARKS.md`: before you touch the lights to collect: what was measured, what was dropped, what to try next.
+- `docs/SHORT.md`: the plan for short courses, daily ghosts and medals. Not built.
