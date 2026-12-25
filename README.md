@@ -328,6 +328,27 @@ the falls, and nine in ten). The hit is the step that takes 40 of 100 of the spe
   game asks only where the hands lead as they are.
 - **The people on the ladder wait as before.** A player who falls on First Light now loses about 0.7 s less than they do.
 
+### What the ramp looks like at speed
+
+On film, a run at 435 units a second and one at 1215 looked the same, and the ramp was a flat brown wall. No number and no
+sign was added for it. The ramp itself changed (`src/app/look.tsl.ts`):
+
+- **Polished dark stone.** Seen from along its face it holds the light of the sky ahead, so the way you go is bright and
+  what is under you is dark. Around the arrows it shines less, or they drown where they are far away. In
+  `shots/first-ramp.jpg` they are 10, 7 and 4 times as bright as the stone around them, near to far, and were 9, 5 and 3.
+- **Fine marks along it and thinner ribs, near the eye only.** They stream past, and that is what tells slow from fast.
+  The thin ribs lie 128 units apart: at 64 they would seem to stand still at 30 pictures a second. The lines of wind are
+  brighter, and longer with the speed.
+- **On a desk the words moved up,** as they were on a phone. They lay over the place where the next ramp comes from.
+- **Lines have no dots any more.** The width of a line came from a distance that jumps halfway to the next one.
+
+The software renderer takes 3 to 4 of 100 longer over a frame than before, by turns on one machine. What a real GPU makes of
+it nobody has measured.
+
+The line about the ring now comes on the first ramp where there is time to read it, and not only on ramp one. Sixty
+beginner runs on Easy were all told, with 3.2 seconds or more to go. Before, it could come half a second before the end and
+hide which key is next.
+
 ### Skis
 
 On skis the expert is no better than the regular. The course has one hard moment, the sixth gate, and it is hard for

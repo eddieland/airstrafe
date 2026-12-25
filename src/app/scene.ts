@@ -307,7 +307,7 @@ export const createView = async (canvas: HTMLCanvasElement, forceWebGL: boolean)
         const speed = Math.hypot(velocity.x, velocity.y, velocity.z)
         const strength = clamp((speed - 350) / 1600, 0, 1)
         wind.visible = strength > 0.01
-        const reach = (0.02 + strength * 0.03) * speed
+        const reach = (0.03 + strength * 0.06) * speed
         const scale = speed > 0 ? reach / speed : 0
         const positions = windPositions.array
         for (let i = 0; i < WIND_LINES; i += 1) {
@@ -325,7 +325,7 @@ export const createView = async (canvas: HTMLCanvasElement, forceWebGL: boolean)
             positions[i * 6 + 3] = x + velocity.x * scale
             positions[i * 6 + 4] = y + velocity.y * scale
             positions[i * 6 + 5] = z + velocity.z * scale
-            const fade = strength * 0.55 * clamp((from - 60) / 160, 0, 1) * clamp((WIND_BOX * 0.5 - from) / 300, 0, 1)
+            const fade = strength * 0.75 * clamp((from - 60) / 160, 0, 1) * clamp((WIND_BOX * 0.5 - from) / 300, 0, 1)
             windFade.array[i * 2] = 0
             windFade.array[i * 2 + 1] = fade
         }

@@ -87,8 +87,9 @@ canvas {
     color: var(--warm);
 }
 
+/* Above, as for thumbs: the place where the next ramp comes from belongs to the eyes. */
 .hint {
-    bottom: 27%;
+    top: 128px;
     left: 50%;
     width: min(90vw, 620px);
     font-size: 24px;
@@ -99,9 +100,9 @@ canvas {
 }
 
 .speed {
-    bottom: 52px;
+    bottom: 18px;
     left: 50%;
-    font-size: 44px;
+    font-size: 40px;
     font-weight: 700;
     transform: translateX(-50%);
 }
