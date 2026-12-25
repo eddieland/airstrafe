@@ -252,6 +252,7 @@ let pitch = LEVEL
 let keys = 0
 /** What the last step was given, whichever hand it came from. */
 let sent = 0
+let sentYaw = 0
 let playing = false
 /** What is left of the count before a run goes on. Nobody can hold the right key the moment a screen goes away. */
 let countInMs = 0
@@ -355,6 +356,7 @@ const tick = (yawNow: number): void => {
         keys: keysHeld(run),
     }
     sent = input.keys
+    sentYaw = input.yaw
     Object.assign(before, run.mover.position)
     if (
         run.phase === 'ready' &&
@@ -603,11 +605,18 @@ const showHand = (): void => {
 /** Behind the finish the world gets slower, and rests. */
 const paceNow = (): number => clamp(1 - overMs / GLIDE_MS, 0, 1)
 
+/** While the game counts in, no step has sent what the hands hold now. */
+const keysNow = (): number => (countInMs > 0 ? keysHeld(session.run) : sent)
+
 /** Not over the lights to collect, which show the way by themselves, and not for Alien, who shows nobody how. */
 const landingNow = (): Landing | null => {
     const { forecast, run } = session
     const teaches = playing && sparks.use() === null && viewing?.who !== 'alien'
-    return teaches && forecast !== null ? forecast(run, { yaw: stepsFromRadians(yaw), keys: sent }) : null
+    if (!teaches || forecast === null) {
+        return null
+    }
+    // Over somebody else's run the camera looks where they go, and not where they look.
+    return forecast(run, { yaw: session.bot === null ? stepsFromRadians(yaw) : sentYaw, keys: keysNow() })
 }
 
 const frame = (elapsedMs: number): void => {
@@ -677,7 +686,7 @@ const frame = (elapsedMs: number): void => {
     }
     const note = shows ? lesson.note() : null
     const wanted = hud.update(run, {
-        keys: countInMs > 0 ? keysHeld(run) : sent,
+        keys: keysNow(),
         watching: session.bot === null ? null : (watched ?? THE_BOT),
         about: watchedAbout,
         note: viewing === null ? null : note === null ? '' : noteText(now, note),

@@ -79,18 +79,37 @@ export const createObedient = (seed: number): ((run: Run, told: Told) => Input) 
     }
 }
 
-/** What the game says to them now. On a course that does not teach, the coach is silent. */
-export const tell = (run: Run, landing: Landing | null, lights: boolean): Told => {
+/** Half of what a phone held upright shows from side to side, and a screen from top to bottom, looking straight ahead. */
+const ASIDE = Math.tan((31 * Math.PI) / 180)
+const ABOVE = Math.tan((39 * Math.PI) / 180)
+const LEVEL = -0.12
+
+/** Whether a spot is on the screen, of a phone and of a desk. */
+const isInView = ({ mover, settings }: Run, yaw: number, { at }: Landing): boolean => {
+    const x = at.x - mover.position.x
+    const y = at.y - mover.position.y - settings.engine.eyeHeight
+    const z = at.z - mover.position.z
+    const turned = (yaw / 65_536) * 2 * Math.PI
+    const flat = -x * Math.sin(turned) - z * Math.cos(turned)
+    const aside = x * Math.cos(turned) - z * Math.sin(turned)
+    const ahead = flat * Math.cos(LEVEL) + y * Math.sin(LEVEL)
+    const above = y * Math.cos(LEVEL) - flat * Math.sin(LEVEL)
+    return ahead > 0 && Math.abs(aside) < ahead * ASIDE && Math.abs(above) < ahead * ABOVE
+}
+
+/** What the game says to them now, and what they see. On a course that does not teach, the coach is silent. */
+export const tell = (run: Run, landing: Landing | null, lights: boolean, yaw: number): Told => {
     const { course, mover, settings } = run
     const beside = course.line[run.lineIndex]
-    const seen = lights && landing !== null && needed(landing) > 0.3 ? landing : null
-    const silent = course.spec.startHint === '' || (lights && secondsLeft(run) < LEAD_S)
+    const seen = lights && landing !== null && needed(landing) > 0.3 && isInView(run, yaw, landing) ? landing : null
+    const silent = course.spec.startHint === ''
     if (silent || !mover.onRamp || beside === undefined || beside.side === 0) {
         return { turn: 0, landing: seen }
     }
     const high = -run.astray * beside.side
     const wide = settings.difficulty.rampWidth
-    return { turn: high > TOO_HIGH_UNITS * wide ? -1 : high < -TOO_LOW_UNITS * wide ? 1 : 0, landing: seen }
+    const leaves = lights && secondsLeft(run) < LEAD_S
+    return { turn: high > TOO_HIGH_UNITS * wide && !leaves ? -1 : high < -TOO_LOW_UNITS * wide ? 1 : 0, landing: seen }
 }
 
 /** A whole run of theirs. */
@@ -106,7 +125,7 @@ export const obey = (id: CourseId, settings: Settings, seed: number, lights: boo
     while (run.phase !== 'finished' && run.tick * wallMs < limitS * 1000) {
         if (run.tick % 2 === 0) {
             // As often as a screen shows something new.
-            told = tell(run, lights ? forecast(run, input) : null, lights)
+            told = tell(run, lights ? forecast(run, input) : null, lights, input.yaw)
         }
         input = hand(run, told)
         step(run, input)

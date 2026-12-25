@@ -262,9 +262,9 @@ they hold the key the hint names, look along the ramp a few degrees off, and tur
 
 | Course      | Strafe assist | Without the ring: clean, falls a run | With it    |
 | ----------- | ------------- | ------------------------------------ | ---------- |
-| First Light | 0.6, as Easy  | 82%, 0.22                            | 100%, 0.00 |
-| First Light | 0.3           | 11%, 2.74                            | 66%, 0.49  |
-| Long Water  | 0.6, as Easy  | 0%, 17.88                            | 0%, 2.28   |
+| First Light | 0.6, as Easy  | 82%, 0.22                            | 98%, 0.02  |
+| First Light | 0.3           | 11%, 2.74                            | 66%, 0.42  |
+| Long Water  | 0.6, as Easy  | 0%, 17.88                            | 8%, 2.60   |
 
 - **Showing only the landing was worth nothing.** The flights of First Light last half a second, and what decides them is
   how high you leave the ramp before. The gain is all in the light on the ramp.
@@ -272,11 +272,12 @@ they hold the key the hint names, look along the ramp a few degrees off, and tur
   marks were under the player's feet, where the screen has ended and only a bot can look.
 - **Nearly every fall is the same one:** too low at the end of a ramp, then into the front of the next. Without the
   assist a beginner who leaves more than 45 units below the line lands about one time in ten, and above it nearly always.
-  So the coach no longer says "Too high" in the last 0.7 seconds of a ramp.
+  So with the ring there, the coach no longer says "Too high" in the last 0.7 seconds of a ramp. "Too low" stays.
+- **It sees only what is on the screen:** a ring outside an upright phone's picture, looking straight ahead, is not there.
 - **What this hand cannot say:** whether a person sees the ring, understands it, or finds it in the way. It obeys at once
   and never looks at anything else. Its limits are set by hand.
 
-The forecast plays the run on, unseen, in coarse steps (`src/core/flight.ts`): 0.01 to 0.04 ms a time on this machine.
+The forecast plays the run on, unseen, in coarse steps (`src/core/flight.ts`): 0.01 to 0.08 ms a time on this kind of machine.
 
 ### Skis
 

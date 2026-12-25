@@ -93,3 +93,33 @@ test('the spot is on the ramp, on the side the player is going to', () => {
     assert.ok(up.at.y > down.at.y)
     assert.ok(ahead(0, RIGHT) !== null)
 })
+
+test('there is no spot above the ridge for somebody who is on the far face', () => {
+    const settings = clonePreset('easy')
+    const course = makeCourse('long-water', settings)
+    const run = createRun(course, settings)
+    const step = createRunner(course, settings)
+    const forecast = createForecast(course, settings)
+    let far = 0
+    for (let seed = 1; seed <= 3; seed += 1) {
+        const bot = makeBot(settings, 'beginner', seed)
+        Object.assign(run, createRun(course, settings))
+        while (run.phase !== 'finished' && run.tick < 9000) {
+            const input = { ...bot(run) }
+            // They aim up the face, a little too much.
+            input.yaw = (input.yaw + (course.line[run.lineIndex]?.side ?? 0) * 900 + 65_536) % 65_536
+            step(run, input)
+            const beside = course.line[run.lineIndex]
+            const there = run.tick % 4 === 0 && beside !== undefined ? forecast(run, input) : null
+            const ramp = course.ramps.find(({ name }) => name === course.sections[beside?.section ?? 0]?.name)
+            if (ramp === undefined || beside === undefined) {
+                continue
+            }
+            far += run.mover.onRamp && beside.side !== 0 && -run.astray * beside.side > 130 ? 1 : 0
+            if (there?.on === 'ramp') {
+                assert.ok(there.at.y < Math.max(ramp.ridge[0].y, ramp.ridge[1].y) + 8)
+            }
+        }
+    }
+    assert.ok(far > 50, `only ${far} steps on the far face`)
+})

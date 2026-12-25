@@ -45,8 +45,8 @@ export const clockText = (ms: number): string => {
 }
 
 const SPLIT_SHOWN_MS = 2600
-/** Before the end of the first ramp: time to read one line, and to see what it is about in the first gap. */
-const LANDING_TOLD_S = 2.6
+/** Time to read one line, and to look at what it is about. */
+const LANDING_TOLD_MS = 2600
 const COACH_SHOWN_MS = 700
 const FALL_SHOWN_MS = 2600
 const ABOUT_SHOWN_MS = 4000
@@ -75,12 +75,10 @@ const coach = (run: Run, { keys, hand, light, highIsFine }: HudState): string =>
     if ((keys & (LEFT | RIGHT)) !== bit) {
         return `${hold}.`
     }
-    if (light !== null && secondsLeft(run) < LEAD_S) {
-        // Now it is about the next ramp, and leaving this one high is right. The light says it.
-        return ''
-    }
+    // At the end it is about the next ramp, and leaving this one high is right.
+    const leaves = light !== null && secondsLeft(run) < LEAD_S
     const high = -run.astray * beside.side
-    if (high > TOO_HIGH_UNITS * settings.difficulty.rampWidth && !highIsFine) {
+    if (high > TOO_HIGH_UNITS * settings.difficulty.rampWidth && !highIsFine && !leaves) {
         return 'Too high. Turn a little away from the ramp.'
     }
     return high < -TOO_LOW_UNITS * settings.difficulty.rampWidth ? 'Too low. Turn a little toward the ramp.' : ''
@@ -151,7 +149,7 @@ export const createHud = (root: HTMLElement): Hud => {
     let splitUntil = 0
     let advice = ''
     let adviceUntil = 0
-    /** The line about the light stays for the rest of the first ramp. */
+    /** The line about the light comes once, with the first light on the first ramp. */
     let toldLight = false
 
     const hintFor = (run: Run, state: HudState): string => {
@@ -169,13 +167,13 @@ export const createHud = (root: HTMLElement): Hud => {
             advice = now
             adviceUntil = performance.now() + COACH_SHOWN_MS
         }
+        if (!toldLight && teaches && run.section === 0 && run.mover.onRamp && (state.light ?? 0) > 0.5) {
+            toldLight = true
+            advice = LANDING_HINT
+            adviceUntil = performance.now() + LANDING_TOLD_MS
+        }
         if (performance.now() < adviceUntil) {
             return advice
-        }
-        const onFirst = teaches && run.section === 0 && course.line[run.lineIndex]?.side !== 0
-        toldLight ||= onFirst && run.mover.onRamp && state.light !== null && (state.light > 0.5 || secondsLeft(run) < LANDING_TOLD_S)
-        if (onFirst && toldLight) {
-            return LANDING_HINT
         }
         // The next ramp's hint while in the air on the way to it.
         const beside = course.line[run.lineIndex + 1]

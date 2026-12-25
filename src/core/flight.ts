@@ -133,6 +133,21 @@ export const createForecast = (course: Course, settings: Settings): ((run: Run, 
     }
 }
 
+/** From the line to the ridge of a section's ramp, and to its lower edge, measured sideways. */
+export const roomAt = (course: Course, section: number): { above: number; below: number } => {
+    const ramp = course.ramps.find(({ name }) => name === course.sections[section]?.name)
+    const line = course.line.find((point) => point.section === section && point.side !== 0)
+    if (ramp === undefined || line === undefined) {
+        return { above: Infinity, below: Infinity }
+    }
+    const away = (to: Vec3): number => {
+        const x = to.x - line.at.x
+        const z = to.z - line.at.z
+        return Math.sqrt(x * x + z * z)
+    }
+    return { above: away(ramp.ridge[0]), below: away(ramp.side === 1 ? ramp.right[0] : ramp.left[0]) }
+}
+
 /** The spot on the face beside a run that rides or hops along it, whether it touches just then or not. */
 const along = (course: Course, { lineIndex, astray, mover }: Run, foot: number, ms: number): Landing | null => {
     const here = course.line[lineIndex]
@@ -143,9 +158,17 @@ const along = (course: Course, { lineIndex, astray, mover }: Run, foot: number, 
     const { x, z } = mover.position
     const n = mover.rampNormal
     const yaw = stepsFromRadians(here.heading)
+    if ((n.x * cosSteps(yaw) - n.z * sinSteps(yaw)) * here.side <= 0) {
+        // Over the ridge, on the far face, there is no line to show the way to.
+        return null
+    }
     const past = -(x - here.at.x) * sinSteps(yaw) - (z - here.at.z) * cosSteps(yaw)
     const down = next.side === 0 ? 0 : ((next.at.y - here.at.y) * past) / Math.max(1, next.s - here.s)
+    const flat = Math.sqrt(n.x * n.x + n.z * n.z) || 1
     const high = -astray * here.side
-    const y = here.at.y + down + (high * Math.sqrt(n.x * n.x + n.z * n.z)) / Math.max(0.1, n.y)
-    return { on: 'ramp', at: vec(x - n.x * foot, y, z - n.z * foot), normal: vec(n.x, n.y, n.z), ms, high }
+    // Whoever goes over the top sees the light stop at the ridge, and not climb on into the air.
+    const over = Math.max(0, high - roomAt(course, here.section).above)
+    const y = here.at.y + down + ((high - over) * flat) / Math.max(0.1, n.y)
+    const out = over / flat - foot
+    return { on: 'ramp', at: vec(x + n.x * out, y, z + n.z * out), normal: vec(n.x, n.y, n.z), ms, high }
 }
