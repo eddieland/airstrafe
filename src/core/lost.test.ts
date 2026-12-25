@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { createLookout } from './lost.ts'
-import { createRandom } from './math.ts'
-import { BACK, FORWARD, LEFT, RIGHT } from './move.ts'
+import { createLookout, createRescue, SHOWN_MS } from './lost.ts'
+import { createRandom, vec } from './math.ts'
+import { BACK, FORWARD, LEFT, RESPAWN, RIGHT } from './move.ts'
 import { makeBot, makeCourse } from './play.ts'
 import type { CourseId } from './play.ts'
 import { copyRun, createRun, createRunner } from './run.ts'
@@ -85,4 +85,54 @@ test('an expert is never lost', () => {
         }
         assert.equal(run.phase, 'finished')
     }
+})
+
+test('whoever leaves the last ramp far to the side, and will still pass the end, is not lost', () => {
+    const settings = clonePreset('source')
+    const course = makeCourse('first-light', settings)
+    const run = createRun(course, settings)
+    Object.assign(run, { phase: 'running', lineIndex: 134, section: 3 })
+    run.mover.position = vec(-5637, -2608, -19_793)
+    run.mover.velocity = vec(-264, -846, -1719)
+    run.mover.onGround = false
+    const isLost = createLookout(course, settings)
+    const step = createRunner(course, settings)
+    while (run.phase !== 'finished') {
+        assert.ok(!isLost(run))
+        step(run, { yaw: 0, keys: 0 })
+        assert.notEqual(run.news, 'fall')
+    }
+})
+
+test('the key is pressed a moment after a run is lost, and never costs the checkpoint the fall would have reached', () => {
+    let pressed = 0
+    for (const [preset, seeds] of [['easy', 5], ['cs16', 3]] as const) {
+        const settings = clonePreset(preset)
+        const course = makeCourse('long-water', settings)
+        const { wallMs } = steppingOf(settings)
+        const step = createRunner(course, settings)
+        for (let seed = 1; seed <= seeds; seed += 1) {
+            const run = createRun(course, settings)
+            const bot = makeBot(settings, 'beginner', seed)
+            const rescue = createRescue(course, settings)
+            let lostMs = 0
+            while (run.phase !== 'finished' && run.tick * wallMs < 60_000) {
+                const input = { ...bot(run) }
+                if (rescue.presses(run, input)) {
+                    assert.ok(lostMs >= SHOWN_MS && !run.mover.onRamp)
+                    const fallen = copyRun(run)
+                    while (fallen.news !== 'fall') {
+                        step(fallen, input)
+                        assert.equal(fallen.section, run.section, `${preset} ${seed} at ${run.tick}`)
+                    }
+                    pressed += 1
+                    input.keys |= RESPAWN
+                }
+                step(run, input)
+                rescue.after(run)
+                lostMs = rescue.isLost() ? lostMs + wallMs : 0
+            }
+        }
+    }
+    assert.ok(pressed > 20, `${pressed}`)
 })

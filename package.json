@@ -19,6 +19,7 @@
     "ladder": "node tools/ladder.ts",
     "alien": "node tools/alien.ts",
     "film": "node tools/film.ts",
+    "falls": "node tools/falls.ts",
     "teach": "node tools/teach.ts",
     "frames": "node tools/frames.ts",
     "verify": "npm run check && npm run build"

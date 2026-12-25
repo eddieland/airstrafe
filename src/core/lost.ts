@@ -1,6 +1,8 @@
-import type { Course, RampShape } from './course.ts'
+import type { Course, LinePoint, RampShape } from './course.ts'
 import { cosSteps, horizontalSpeed, sinSteps, stepsFromRadians } from './math.ts'
 import type { Vec3 } from './math.ts'
+import type { Input } from './move.ts'
+import { copyRun, createRunner } from './run.ts'
 import type { Run } from './run.ts'
 import { steppingOf } from './settings.ts'
 import type { Settings } from './settings.ts'
@@ -33,10 +35,16 @@ const lowestWithin = ({ ridge, left, right }: RampShape, { x, z }: Vec3, reach: 
     return Math.min(ridgeAt(along - reach), ridgeAt(along + reach)) - Math.min(wide, aside + reach) * slope
 }
 
+/** Whether a place is past a point of the line, or could be with this much more to go. */
+const isPast = ({ at, heading }: LinePoint, { x, z }: Vec3, reach: number): boolean => {
+    const yaw = stepsFromRadians(heading)
+    return -(x - at.x) * sinSteps(yaw) - (z - at.z) * cosSteps(yaw) + reach > 0
+}
+
 /**
  * Whether a run can no longer touch a ramp, whatever the hands do: it is below all it could reach before the fall is
  * called. It takes the most that the air and the strafe assist could give at every step, so a run that can still be
- * saved is never called lost.
+ * saved or finished is not called lost.
  */
 export const createLookout = (course: Course, settings: Settings): ((run: Run) => boolean) => {
     const { engine, difficulty } = settings
@@ -54,16 +62,20 @@ export const createLookout = (course: Course, settings: Settings): ((run: Run) =
         const toEnd = (position.x - end.at.x) * sinSteps(yaw) + (position.z - end.at.z) * cosSteps(yaw)
         let reach = engine.hullRadius * 2
         let { y } = position
+        let at = lineIndex + 1
+        let ahead = course.line[at]
+        let floor = Math.min(course.line[lineIndex]?.floor ?? -Infinity, ahead?.floor ?? Infinity)
         for (let s = EVERY_S; s < MOST_S; s += EVERY_S) {
             reach += (Math.sqrt(speed * speed + gain * s) + NUDGE_PER_S2 * difficulty.strafeAssist * s) * EVERY_S
             // The highest it is in this stretch of time, and the farthest it gets.
             const top = y
             y = position.y + velocity.y * s - (difficulty.gravity * s * s) / 2
-            const floor = course.line.slice(lineIndex).reduce((low, point) => {
-                const x = point.at.x - position.x
-                const z = point.at.z - position.z
-                return Math.sqrt(x * x + z * z) < reach + 600 ? Math.min(low, point.floor) : low
-            }, course.line[lineIndex]?.floor ?? -Infinity)
+            // The lowest floor that counts by then: the run is beside whatever point it has flown past, however far aside.
+            while (ahead !== undefined && isPast(ahead, position, reach)) {
+                at += 1
+                ahead = course.line[at]
+                floor = Math.min(floor, ahead?.floor ?? floor)
+            }
             if (toEnd < reach || course.ramps.some((ramp) => Math.max(top, y) + SPARE_UNITS > lowestWithin(ramp, position, reach))) {
                 return false
             }
@@ -72,5 +84,62 @@ export const createLookout = (course: Course, settings: Settings): ((run: Run) =
             }
         }
         return false
+    }
+}
+
+/** Long enough to see what was hit, and no longer. */
+export const SHOWN_MS = 250
+
+/** Presses the key for the last checkpoint when a run is lost, so that nobody waits for the fall. */
+export interface Rescue {
+    begin: () => void
+    /** Before a step, with what the hands give it: whether to press now. */
+    presses: (run: Run, input: Input) => boolean
+    /** After every step. */
+    after: (run: Run) => void
+    isLost: () => boolean
+}
+
+export const createRescue = (course: Course, settings: Settings): Rescue => {
+    const lookout = createLookout(course, settings)
+    const step = createRunner(course, settings)
+    const { wallMs } = steppingOf(settings)
+    let lostMs = 0
+    /** The section to be past before it presses. A fall that still reaches the next checkpoint keeps it. */
+    let past: number | null = null
+
+    const reachesNext = (run: Run, input: Input): boolean => {
+        const soon = copyRun(run)
+        for (let ms = 0; ms < MOST_S * 1000 && soon.news !== 'fall'; ms += wallMs) {
+            step(soon, input)
+            if (soon.section > run.section) {
+                return true
+            }
+        }
+        return false
+    }
+    const begin = (): void => {
+        lostMs = 0
+        past = null
+    }
+
+    return {
+        begin,
+        presses(run, input) {
+            if (lostMs < SHOWN_MS) {
+                return false
+            }
+            past ??= settings.difficulty.checkpoints && reachesNext(run, input) ? run.section : -1
+            return run.section > past
+        },
+        after(run) {
+            if (run.news === 'fall' || run.phase !== 'running' || run.mover.onRamp) {
+                begin()
+            } else if (lostMs > 0 || lookout(run)) {
+                // Lost once is lost until the fall.
+                lostMs += wallMs
+            }
+        },
+        isLost: () => lostMs > 0,
     }
 }
