@@ -255,6 +255,8 @@ const CASES: [string, () => Promise<Page>][] = [
             assert.equal(await page.locator('.finish-map .here').count(), 1)
             await page.tap('.finish-spot')
             await page.waitForSelector('#watch:not([hidden])')
+            // The bar comes a frame before the clock's real time.
+            await page.waitForFunction(() => Number(document.querySelector('.clock')?.textContent) > 0)
             assert.equal(await text(page, '.step strong >> nth=1'), `Ramp ${ramp}, Long Water`)
             const from = await clock(page)
             assert.ok(Number(ramp) === 1 || from > 2, `not from the start: ${from}`)
