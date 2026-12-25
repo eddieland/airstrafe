@@ -244,8 +244,8 @@ the right key, look straight along the ramp, and you float over the top; look a 
 bottom. Surfing is never holding still, and the hint did not say so. So:
 
 - the assist now nudges you toward the line while you hold the right key, and gives the wrong key no help;
-- First Light says the mistake while you make it ("Too high. Turn a little away from the ramp.") and again after the
-  fall ("You fell. Hold A.");
+- First Light says the mistake while you make it ("Too high. Turn a little away from the ramp.") and, after a
+  fall, what made it (below);
 - a test plays that obedient first player, looking anywhere from 1° into the ramp to 8° away, and it must finish clean
   on Easy.
 
@@ -277,7 +277,28 @@ they hold the key the hint names, look along the ramp a few degrees off, and tur
 - **What this hand cannot say:** whether a person sees the ring, understands it, or finds it in the way. It obeys at once
   and never looks at anything else. Its limits are set by hand.
 
-The forecast plays the run on, unseen, in coarse steps (`src/core/flight.ts`): 0.01 to 0.08 ms a time on this kind of machine.
+The forecast plays the run on, unseen, in coarse steps (`src/core/flight.ts`): 0.01 to 0.08 ms a time on this machine.
+
+### What made you fall
+
+After a fall the game says the one mistake that made it, in place of "You fell. Go again.": the wrong key or none, W,
+off the bottom, over the top, too low at the end, too slow, or past the first ramp. It comes from the run itself
+(`src/core/why.ts`). For "too low" and "too slow" the last flight is played again, higher or faster, and it is said only
+when that one lands. When nothing stands out it still says "You fell. Go again.": about one fall in ten. After "too low"
+or "too slow" a short reminder comes at the end of that ramp, where it matters.
+
+The same hand, First Light, 100 runs a row, with no ring. It turns 3 degrees for every reason it was told at a ramp:
+
+| Settings                      | Falls a run without the reasons | With them |
+| ----------------------------- | ------------------------------- | --------- |
+| Easy, half the strafe assist  | 2.74                            | 2.25      |
+| 1.6, where there is no ring   | 6.07                            | 4.67      |
+
+- **It is worth much less than the ring:** about a fifth fewer falls, and no more clean runs. A word after the fall is
+  late. It is here because a player asks what happened, and because 1.6 and Modern have little other help.
+- **A planted mistake gets its own name:** a test makes an expert hold the wrong key, no key or W, and turn too far either
+  way.
+- **What it cannot say:** whether a person agrees with the reason, or reads it while the ramp starts.
 
 ### Skis
 

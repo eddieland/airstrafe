@@ -12,6 +12,8 @@ import type { Run } from '../core/run.ts'
 import { clonePreset, steppingOf } from '../core/settings.ts'
 import type { Settings } from '../core/settings.ts'
 import type { Haul } from '../core/sparks.ts'
+import { createWitness } from '../core/why.ts'
+import type { Witness } from '../core/why.ts'
 import { createControllerReader, findController, LOOK_DEG_PER_S } from '../input/gamepad.ts'
 import type { ControllerAction } from '../input/gamepad.ts'
 import type { ButtonId } from '../input/pad.ts'
@@ -99,6 +101,8 @@ interface Session {
     step: (run: Run, input: Input) => void
     /** Where the player is going. Null where nothing helps: the strafe assist is the one slider for all help. */
     forecast: ((run: Run, input: Input) => Landing | null) | null
+    /** Sees why a run falls. */
+    witness: Witness
     inputs: number[]
     /**
      * Where the player took over from whoever they watched. Every restart comes back to it, and nothing that is kept
@@ -198,6 +202,7 @@ const makeSession = (makeBotNow: Session['makeBot'], raced: boolean): Session =>
         run,
         step: createRunner(course, settings),
         forecast: settings.difficulty.strafeAssist > 0 ? createForecast(course, settings) : null,
+        witness: createWitness(course, settings),
         inputs: [],
         from: null,
         rival,
@@ -287,6 +292,7 @@ const restart = (): void => {
     sparks.restart(session.run, from?.haul)
     view.clearGhost()
     landingMark.clear()
+    session.witness.begin()
     hud.clear()
     hands.reset()
     owedMs = 0
@@ -377,6 +383,7 @@ const tick = (yawNow: number): void => {
     }
     record(session.inputs, input)
     session.step(run, input)
+    const fall = session.witness.after(run, input)
     if (canShow() && choices.showsHow) {
         lesson.after(run, input)
     }
@@ -410,7 +417,7 @@ const tick = (yawNow: number): void => {
         if (run.phase === 'ready') {
             restart()
         }
-        hud.fell()
+        hud.fell(fall, hand(), run.section)
     }
     if (run.news === 'finish') {
         arrive(run)

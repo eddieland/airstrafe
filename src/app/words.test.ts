@@ -5,7 +5,7 @@ import { JET, LEFT, RIGHT, SKI } from '../core/move.ts'
 import { makeCourse } from '../core/play.ts'
 import { clonePreset } from '../core/settings.ts'
 import { layoutPad } from '../input/pad.ts'
-import { BUTTON_NAMES, helpFor, holdWord, readyHint, sectionHint, startHint } from './words.ts'
+import { BUTTON_NAMES, fallText, helpFor, holdWord, readyHint, sectionHint, startHint } from './words.ts'
 import type { Hand } from './words.ts'
 
 const HANDS: Hand[] = ['touch', 'thumb', 'gamepad']
@@ -21,6 +21,8 @@ const saidTo = (hand: Hand): string[] => [
         ...course.sections.map((_, i) => sectionHint(hand, course, i)),
     ]),
     ...[LEFT, RIGHT, SKI, JET].flatMap((key) => [holdWord(hand, key), readyHint(hand, key)]),
+    ...(['start', 'forward', 'key', 'bottom', 'top', 'low', 'slow'] as const).map((why) => fallText(hand, { why, key: LEFT })),
+    fallText(hand, null),
     helpFor(hand, false),
     helpFor(hand, true),
 ]

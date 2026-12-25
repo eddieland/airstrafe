@@ -7,6 +7,8 @@ import { makeCourse } from '../src/core/play.ts'
 import type { CourseId } from '../src/core/play.ts'
 import { createRun, createRunner } from '../src/core/run.ts'
 import type { Run } from '../src/core/run.ts'
+import { createWitness } from '../src/core/why.ts'
+import type { Fall, Why } from '../src/core/why.ts'
 import { steppingOf } from '../src/core/settings.ts'
 import type { Settings } from '../src/core/settings.ts'
 import { TOO_HIGH_UNITS, TOO_LOW_UNITS } from '../src/app/words.ts'
@@ -21,12 +23,18 @@ export interface Told {
     turn: -1 | 0 | 1
     /** Where the light says they are going. Null when there is none. */
     landing: Landing | null
+    /** Why they fell, said right after it. Null when the game does not say. */
+    fell: Fall | null
 }
 
 const SEES_MS = 290
 const READS_MS = 650
 const KEY_MS = 200
 const TOLD_TURN = 5
+/** How far they turn on a ramp where they fell before, in degrees: toward it, or away from it. */
+const LEARNED_TURN = 3
+/** "Before it ends", to somebody who has seen the ramp once. */
+const BEFORE_END_S = 1.3
 /** How far off along the ramp somebody looks who was told to look along it, in degrees: one mistake for each ramp. */
 const OFF_DEG = 3.5
 const WOBBLE_DEG = 2.5
@@ -38,6 +46,18 @@ export const createObedient = (seed: number): ((run: Run, told: Told) => Input) 
     let section = -1
     let view = 0
     let key = 0
+    /** What they make of what they were told at each ramp: a turn for all of it, and one for its end. Told twice, twice. */
+    const learned = new Map<number, { all: number; end: number }>()
+    const learn = (section: number, why: Why): void => {
+        const now = learned.get(section) ?? { all: 0, end: 0 }
+        now.end += why === 'low' ? LEARNED_TURN : why === 'slow' ? 2 * LEARNED_TURN : 0
+        now.all += why === 'bottom' ? LEARNED_TURN : why === 'top' || why === 'slow' ? -LEARNED_TURN : 0
+        learned.set(section, now)
+    }
+    const lesson = (run: Run): number => {
+        const { all, end } = learned.get(run.section) ?? { all: 0, end: 0 }
+        return clamp(all + (secondsLeft(run) < BEFORE_END_S ? end : 0), -8, 8)
+    }
     const seen: { heading: number; key: number; told: Told; side: number }[] = []
 
     return (run, told) => {
@@ -55,6 +75,9 @@ export const createObedient = (seed: number): ((run: Run, told: Told) => Input) 
             ;({ section } = next)
             off = gaussian(random) * OFF_DEG
         }
+        if (told.fell !== null) {
+            learn(run.section, told.fell.why)
+        }
         // What the screen says now: the next ramp's key, and its direction, from the moment this one ends.
         const side = next?.side ?? 1
         seen.push({ heading: (beside?.side === 0 ? next : beside)?.heading ?? 0, key: side === 1 ? LEFT : RIGHT, told, side })
@@ -65,7 +88,7 @@ export const createObedient = (seed: number): ((run: Run, told: Told) => Input) 
         wobble += (-wobble * dt) / 0.35 + gaussian(random) * WOBBLE_DEG * Math.sqrt((2 * dt) / 0.35)
         // To the left is positive. The ridge is on the left of a right face.
         const uphill = saw?.side ?? 1
-        let turn = off + wobble + (read?.told.turn ?? 0) * TOLD_TURN * uphill
+        let turn = off + wobble + ((read?.told.turn ?? 0) * TOLD_TURN + (beside?.side === 0 ? 0 : lesson(run))) * uphill
         const landing = saw?.told.landing ?? null
         if (landing !== null && saw !== undefined) {
             // They turn the way the light has to go: to the arrows, or off the front of a ramp to its lower side.
@@ -104,31 +127,43 @@ export const tell = (run: Run, landing: Landing | null, lights: boolean, yaw: nu
     const seen = lights && landing !== null && needed(landing) > 0.3 && isInView(run, yaw, landing) ? landing : null
     const silent = course.spec.startHint === ''
     if (silent || !mover.onRamp || beside === undefined || beside.side === 0) {
-        return { turn: 0, landing: seen }
+        return { turn: 0, landing: seen, fell: null }
     }
     const high = -run.astray * beside.side
     const wide = settings.difficulty.rampWidth
     const leaves = lights && secondsLeft(run) < LEAD_S
-    return { turn: high > TOO_HIGH_UNITS * wide && !leaves ? -1 : high < -TOO_LOW_UNITS * wide ? 1 : 0, landing: seen }
+    return { turn: high > TOO_HIGH_UNITS * wide && !leaves ? -1 : high < -TOO_LOW_UNITS * wide ? 1 : 0, landing: seen, fell: null }
+}
+
+/** What of the help there is. The hints and the coach always are. */
+export interface Help {
+    lights?: boolean
+    reasons?: boolean
 }
 
 /** A whole run of theirs. */
-export const obey = (id: CourseId, settings: Settings, seed: number, lights: boolean, limitS = 120): Run => {
+export const obey = (id: CourseId, settings: Settings, seed: number, { lights = false, reasons = false }: Help, limitS = 120): Run => {
     const course = makeCourse(id, settings)
     const run = createRun(course, settings)
     const step = createRunner(course, settings)
     const forecast = createForecast(course, settings)
     const hand = createObedient(seed)
     const { wallMs } = steppingOf(settings)
-    let told: Told = { turn: 0, landing: null }
+    const witness = createWitness(course, settings)
+    let told: Told = { turn: 0, landing: null, fell: null }
     let input: Input = { yaw: 0, keys: 0 }
     while (run.phase !== 'finished' && run.tick * wallMs < limitS * 1000) {
-        if (run.tick % 2 === 0) {
+        if (run.tick % 2 === 0 && told.fell === null) {
             // As often as a screen shows something new.
             told = tell(run, lights ? forecast(run, input) : null, lights, input.yaw)
         }
         input = hand(run, told)
+        told = { ...told, fell: null }
         step(run, input)
+        const fell = witness.after(run, input)
+        if (fell !== null && reasons) {
+            told = { turn: 0, landing: null, fell }
+        }
     }
     return run
 }
