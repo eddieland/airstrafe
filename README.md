@@ -362,7 +362,7 @@ word.
 
 **The first hour of somebody new**, as it should be:
 
-1. **The first minute: you surf.** One press, a ramp under you, one key. Nothing to read but the one line that says what
+1. **The first minute: you surf.** One press, a ramp under you, one key or one thumb. Nothing to read but the one line that says what
    to do now.
 2. **The first ten minutes: you know why you fell.** You see where you will land before you get there. A fall says in a
    few plain words what did it, and within a second you are surfing again, on the ramp you fell from.
@@ -377,20 +377,22 @@ word.
    moment a transfer lands clean.
 3. **Short courses, daily ghosts and medals:** planned first, and built only if the first two are good.
 
+What is listed under "Watching" as not built waits behind these.
+
 **Left out:**
 
 - A trick, a score, a combo, a pickup or a boost in the timed game. Speed comes from the line or not at all.
 - Anything more on the screen while you surf. A word or a mark comes when it helps, stands in the world where it can,
   and goes away again.
-- Help that plays. It shows and it steadies; the player does it.
+- Help that plays. Help shows and steadies; the player surfs.
 - **Hills into ramps** and **skis and discs**, the other two directions. The first splits the camera, which steers in
   surf and is free on skis. The second needs networking, balance and players before it is any fun.
 
-**Open Hills, Dare and Flow stay as they are.** Purity argues against two of them, so this is a proposal, and his to
-decide:
+**Open Hills, Dare and Flow stay as they are.** Purity argues against Open Hills and Dare, so this is a proposal, and his
+to decide:
 
-- **Open Hills:** keep it the last place to swipe to, behind every new course, and build no more on skis. It is a
-  different game on the same core.
+- **Open Hills:** move it behind every new surf course in `PLACES`, so that it stays last, and build no more on skis. It
+  is a different game on the same core.
 - **Dare and Flow:** take Dare out of the menu, as Guide is, and keep the address. It asks you off the line. Flow is the
   line, lit, and could stay as a way to learn it.
 
