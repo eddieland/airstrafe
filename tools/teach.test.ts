@@ -8,7 +8,7 @@ test('somebody who does only what the help says falls much less with the light t
     const settings = clonePreset('easy')
     settings.difficulty.strafeAssist = 0.3
     const falls = (lights: boolean): number =>
-        Array.from({ length: 12 }, (_, seed) => obey('first-light', settings, seed + 1, lights).falls).reduce((a, b) => a + b, 0)
+        Array.from({ length: 12 }, (_, seed) => obey('first-light', settings, seed + 1, { lights }).falls).reduce((a, b) => a + b, 0)
     const [without, withLight] = [falls(false), falls(true)]
     assert.ok(withLight < without / 2, `${withLight} falls against ${without}`)
 })

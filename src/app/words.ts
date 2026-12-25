@@ -1,5 +1,6 @@
 import type { Course } from '../core/course.ts'
 import { JET, LEFT, SKI } from '../core/move.ts'
+import type { Fall } from '../core/why.ts'
 import type { Saying } from './lesson.ts'
 
 /** What the player steers with. `thumb` is touch with one thumb, where the game picks the strafe side. */
@@ -120,6 +121,35 @@ export const holdWord = (hand: Hand, key: number): string => {
         gamepad: isLeft ? 'Left stick left' : 'Left stick right',
     }[hand]
 }
+
+/**
+ * After a fall: the one mistake that made it, and what to do about it. Only what happened when no mistake stands out.
+ * `section` is where the player is now: often not at the ramp it is about.
+ */
+export const fallText = (hand: Hand, fall: Fall | null, section: number): string => {
+    if (fall === null) {
+        return 'You fell. Go again.'
+    }
+    if (fall.why === 'key') {
+        const hold = holdWord(hand, fall.key)
+        if (hold === '') {
+            return 'You fell. Go again.'
+        }
+        return section === fall.section
+            ? `You slid off. ${hold} for as long as you are on this ramp.`
+            : 'You slid off. Hold the side of a ramp for as long as you are on it.'
+    }
+    return {
+        start: 'You missed the first ramp. Go straight off the front.',
+        forward: hand === 'keys' ? 'W pushed you off the ramp. Let go of it in the air.' : 'You fell. Go again.',
+        bottom: 'You slid off the bottom. Turn a little toward the ramp.',
+        top: 'You went over the top. Turn a little away from the ramp.',
+        low: 'You left the ramp too low. Turn a little toward it before it ends.',
+        slow: 'Too slow for the gap. Turn away from the ramp first, and toward it at the end.',
+    }[fall.why]
+}
+/** The same again where it matters: at the end of the ramp that was left too low. */
+export const AT_THE_END = 'Now turn a little toward the ramp.'
 
 /** The one thing to notice while somebody else surfs, and why it works. `key` is the strafe key it is about. */
 export const noteText = (hand: Hand, { note, key }: Saying): string => {

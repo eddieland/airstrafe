@@ -2,8 +2,9 @@ import type { Course } from '../core/course.ts'
 import { LEAD_S, secondsLeft } from '../core/flight.ts'
 import { FORWARD, JET, JUMP, LEFT, RIGHT, SKI } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
+import type { Fall } from '../core/why.ts'
 import { strafeToward } from '../input/steer.ts'
-import { holdWord, LANDING_HINT, readyHint, sectionHint, startHint, TOO_HIGH_UNITS, TOO_LOW_UNITS } from './words.ts'
+import { AT_THE_END, fallText, holdWord, LANDING_HINT, readyHint, sectionHint, startHint, TOO_HIGH_UNITS, TOO_LOW_UNITS } from './words.ts'
 import type { Hand } from './words.ts'
 
 export interface HudState {
@@ -33,8 +34,8 @@ export interface Hud {
     split: (timeMs: number, deltaMs: number | null, against: string) => void
     /** Somebody else is over the line. The player's own finish has a screen of its own, in finish.ts. */
     finish: (run: Run) => void
-    /** Say what went wrong just before the fall. */
-    fell: () => void
+    /** Say what made the fall. Null when it is not clear. */
+    fell: (fall: Fall | null, hand: Hand, section: number) => void
     clear: () => void
 }
 
@@ -47,6 +48,8 @@ export const clockText = (ms: number): string => {
 const SPLIT_SHOWN_MS = 2600
 /** Time to read one line, and to look at what it is about. */
 const LANDING_TOLD_MS = 2600
+/** Before the end of a ramp: time to read five words and to climb. */
+const AGAIN_S = 1.5
 const COACH_SHOWN_MS = 700
 const FALL_SHOWN_MS = 2600
 const ABOUT_SHOWN_MS = 4000
@@ -151,6 +154,8 @@ export const createHud = (root: HTMLElement): Hud => {
     let adviceUntil = 0
     /** The line about the light comes once, with the first light on the first ramp. */
     let toldLight = false
+    /** The ramp that was left too low. */
+    let againAt: number | null = null
 
     const hintFor = (run: Run, state: HudState): string => {
         const { keys, hand } = state
@@ -174,6 +179,10 @@ export const createHud = (root: HTMLElement): Hud => {
         }
         if (performance.now() < adviceUntil) {
             return advice
+        }
+        const high = -run.astray * (course.line[run.lineIndex]?.side ?? 0)
+        if (againAt === run.section && run.mover.onRamp && high < 0 && secondsLeft(run) < AGAIN_S) {
+            return AT_THE_END
         }
         // The next ramp's hint while in the air on the way to it.
         const beside = course.line[run.lineIndex + 1]
@@ -227,9 +236,9 @@ export const createHud = (root: HTMLElement): Hud => {
             const falls = run.falls === 0 ? 'no falls' : `${run.falls} ${run.falls === 1 ? 'fall' : 'falls'}`
             banner.textContent = `${clockText(run.timeMs)}\n${falls}`
         },
-        fell() {
-            const why = performance.now() < adviceUntil + 1500 ? advice : ''
-            advice = why === '' ? 'You fell. Go again.' : `You fell. ${why}`
+        fell(fall, hand, section) {
+            advice = fallText(hand, fall, section)
+            againAt = fall?.why === 'low' || fall?.why === 'slow' ? fall.section : null
             adviceUntil = performance.now() + FALL_SHOWN_MS
         },
         clear() {
@@ -239,6 +248,7 @@ export const createHud = (root: HTMLElement): Hud => {
             banner.textContent = ''
             splitUntil = 0
             toldLight = false
+            againAt = null
         },
     }
 }
