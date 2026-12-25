@@ -33,8 +33,8 @@ export interface Fall {
 
 export interface Witness {
     begin: () => void
-    /** After every step. When the step was a fall it says why, or null when it is not clear. */
-    after: (run: Run, input: Input) => Fall | null
+    /** After every step. When the step was a fall it says why, or null when it is not clear. `lost`: it could not be saved. */
+    after: (run: Run, input: Input, lost?: boolean) => Fall | null
 }
 
 /** Where a run last touched a ramp. */
@@ -171,7 +171,7 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
 
     return {
         begin,
-        after(run, input) {
+        after(run, input, lost = false) {
             const { mover, news } = run
             if (settings.ski !== null) {
                 return null
@@ -179,7 +179,7 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
             if (news === 'fall') {
                 const side = course.line[last.lineIndex]?.side ?? 0
                 // Back to the checkpoint because the player wanted to, and not because they were falling.
-                const wanted = (input.keys & RESPAWN) !== 0 && (!touched || awayMs < GONE_MS)
+                const wanted = (input.keys & RESPAWN) !== 0 && !lost && (!touched || awayMs < GONE_MS)
                 const why = wanted ? null : judge(run)
                 const { section } = last
                 begin()

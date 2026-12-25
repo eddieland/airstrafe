@@ -26,6 +26,7 @@ node --test src/core/run.test.ts   # one test file; add --test-name-pattern "wor
 npm run measure -- --course first-light --preset easy --runs 20   # the bot's clean runs; README quotes 200 a row
 npm run ladder -- --course first-light   # the same for the people on the ladder
 npm run teach                      # what the help is worth to a hand that does only what it says: half a minute
+npm run falls                      # how long a fall takes until the next ramp, before and after: half a minute
 npm run shots -- board             # one picture, taken again into shots/, which is committed
 npm run phone -- small-iphone      # plays on emulated phones with that in their name; --shots <folder> keeps pictures
 npm run home                       # the first screen on eight screens, now and grown, under a minute; CI runs it too

@@ -3,6 +3,8 @@ import './sparks.css'
 import type { Course } from '../core/course.ts'
 import { createForecast, needed } from '../core/flight.ts'
 import type { Landing } from '../core/flight.ts'
+import { createRescue } from '../core/lost.ts'
+import type { Rescue } from '../core/lost.ts'
 import { angleBetween, clamp, stepsFromRadians, vec } from '../core/math.ts'
 import { BACK, FORWARD, JET, JUMP, LEFT, RESPAWN, RIGHT, SKI } from '../core/move.ts'
 import type { Input } from '../core/move.ts'
@@ -103,6 +105,8 @@ interface Session {
     forecast: ((run: Run, input: Input) => Landing | null) | null
     /** Sees why a run falls. */
     witness: Witness
+    /** Sees that a run is lost, long before the fall is called, and puts the player back. */
+    rescue: Rescue
     inputs: number[]
     /**
      * Where the player took over from whoever they watched. Every restart comes back to it, and nothing that is kept
@@ -203,6 +207,7 @@ const makeSession = (makeBotNow: Session['makeBot'], raced: boolean): Session =>
         step: createRunner(course, settings),
         forecast: settings.difficulty.strafeAssist > 0 ? createForecast(course, settings) : null,
         witness: createWitness(course, settings),
+        rescue: createRescue(course, settings),
         inputs: [],
         from: null,
         rival,
@@ -293,6 +298,7 @@ const restart = (): void => {
     view.clearGhost()
     landingMark.clear()
     session.witness.begin()
+    session.rescue.begin()
     hud.clear()
     hands.reset()
     owedMs = 0
@@ -381,9 +387,16 @@ const tick = (yawNow: number): void => {
         const goal = looks ? (input.yaw / 65_536) * 2 * Math.PI : Math.atan2(-x, -z)
         yaw += angleBetween(yaw, goal) * (watched === null ? 1 : Math.min(1, session.wallMs / WATCH_EASE_MS))
     }
+    if (session.bot === null && session.rescue.presses(run, input)) {
+        // An input like any other, so it is in the recording, and a best run plays back as it was.
+        input.keys |= RESPAWN
+    }
     record(session.inputs, input)
     session.step(run, input)
-    const fall = session.witness.after(run, input)
+    const fall = session.witness.after(run, input, session.rescue.isLost())
+    if (session.bot === null) {
+        session.rescue.after(run)
+    }
     if (canShow() && choices.showsHow) {
         lesson.after(run, input)
     }

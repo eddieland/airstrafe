@@ -302,6 +302,32 @@ The same hand, First Light, 100 runs a row, with no ring. It turns 3 degrees for
   counts for nothing, and neither does going back by hand.
 - **What it cannot say:** whether a person agrees with the reason, or reads it while the ramp starts.
 
+### Back on a ramp within a second
+
+A fall used to be called only far below the course: about a second of dark after the front of a ramp. Now the game knows
+that a run is lost when nothing the hands do could bring it back (`src/core/lost.ts`: below every ramp it could reach
+before the fall is called, and too far from the end, with the most that the air and the assist can give). A quarter of a
+second later it presses the key for the last checkpoint itself. That press is in the recording like any other, so the
+core, old bests, the ladder and Alien's runs are as they were. A fall that would still slide past the next checkpoint
+goes on until it has it.
+
+`npm run falls`: the beginner bot in the player's place, with the time from the hit to the next ramp, in seconds (half of
+the falls, and nine in ten). The hit is the step that takes 40 of 100 of the speed, or the last touch of a ramp.
+
+| Course and settings | Before     | Now        |
+| ------------------- | ---------- | ---------- |
+| First Light, Easy   | 1.86, 2.13 | 1.01, 1.19 |
+| First Light, Modern | 1.63, 1.83 | 0.93, 1.08 |
+| Long Water, Easy    | 1.49, 2.54 | 0.89, 1.85 |
+| Long Water, Modern  | 1.18, 1.93 | 0.70, 1.66 |
+
+- **A fall on the first ramp still takes 2.5 seconds or more,** because the run starts again from the platform and with
+  the clock at zero. A shorter platform would change every course and every stored run.
+- **On Long Water without help the beginner bot is not home sooner:** 132 seconds against 124 on 1.6 and 130 against 129
+  on Modern, 60 runs each. Some falls slid into the next checkpoint only because the hands steered on in the dark. The
+  game asks only where the hands lead as they are.
+- **The people on the ladder wait as before.** A player who falls on First Light now loses about 0.7 s less than they do.
+
 ### Skis
 
 On skis the expert is no better than the regular. The course has one hard moment, the sixth gate, and it is hard for
