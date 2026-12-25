@@ -5,8 +5,8 @@ the picture, sound and menus around it (`src/app`, three.js).
 
 ## Why this exists
 
-A game made for fun and for learning. The goal is to wow Eddie, and he says that this has not been met yet. He plays
-mostly on his phone, but a game may need a computer. (His word, written down 2026-12-24.) What comes next is in
+A game made for fun and for learning. The goal is to wow Eddie, and he says that this has not been met yet. It must
+be good on a phone and may also need a computer. (His word, written down 2026-12-24.) What comes next is in
 `README.md`, "Three directions" and "Not built, in the order I would try it": a session's proposals, not his decisions.
 
 ## Commands
