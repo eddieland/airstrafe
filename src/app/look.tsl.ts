@@ -107,7 +107,7 @@ export const createLook = (): Look => {
         // Arrowheads down the line a good run takes.
         const fromLine = across.sub(width.mul(0.42)).abs()
         const head = lines(along.add(fromLine.mul(0.9)), 256, 7).mul(smoothstep(46, 40, fromLine))
-        const glow = edge.mul(1.1).add(ribs).add(grain).add(head.mul(ridden).mul(1.2))
+        const glow = edge.mul(1.1).add(ribs).add(grain).add(head.mul(ridden).mul(1.6))
         const face = across.greaterThanEqual(0).select(float(1), float(0))
         // Fine marks that lie along the ramp and thinner ribs, near the eye only: what tells a slow run from a fast one.
         const away = positionWorld.sub(cameraPosition)
@@ -118,13 +118,15 @@ export const createLook = (): Look => {
         const lot = cell.floor().mul(269.5).add(row.mul(183.3)).sin().mul(43758.5453).fract()
         const mark = smoothstep(0, 0.04, cell.fract()).mul(smoothstep(lot.mul(0.5).add(0.08), lot.mul(0.5), cell.fract()))
         const marks = mark.mul(lines(across.sub(7), 14, 0.35)).mul(lot)
-        const fine = lines(along, 64, 0.7).mul(0.16)
+        const fine = lines(along, 128, 0.8).mul(0.18)
         const flow = max(marks.mul(0.5), fine).mul(near)
         // Polished: seen from along its face, it holds the light of the sky ahead.
         const look = normalize(away)
         const onto = dot(normalWorld, look)
         const mirrored = air(look.sub(normalWorld.mul(onto.mul(2))))
-        const sheen = float(1).sub(onto.abs()).pow(5).mul(0.8).mul(mix(0.4, 1, ridden)).mul(lot.mul(0.25).mul(near).add(0.85))
+        // Less of it around the arrows, which have to stand out where they are far away.
+        const beside = float(1).sub(smoothstep(120, 50, fromLine).mul(0.85))
+        const sheen = float(1).sub(onto.abs()).clamp(0, 1).pow(5).mul(0.8).mul(mix(0.4, 1, ridden)).mul(beside)
         const plain = STONE.mul(normalWorld.y.mul(0.8).add(1.2)).add(HIGH.mul(normalWorld.y.mul(0.08).add(0.08)))
         const lit = mix(plain, mirrored, sheen.mul(face))
         ramp.colorNode = vec4(fogged(lit.add(tint.mul(glow.add(flow).mul(face)))), 1)

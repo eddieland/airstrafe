@@ -57,6 +57,8 @@ const take = async ([name, query]: [string, string]): Promise<void> => {
     }
     await page.goto(`http://localhost:5199/?gl=1&${query}`)
     await page.waitForSelector('html[data-ready="1"]', { timeout: 60_000 })
+    // The dark over the first picture goes away in a quarter of a second.
+    await page.waitForTimeout(400)
     if (name === 'watching') {
         await page.tap('.watch-door')
         await page.tap('[aria-label="Watch the bot"]')

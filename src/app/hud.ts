@@ -48,6 +48,8 @@ export const clockText = (ms: number): string => {
 const SPLIT_SHOWN_MS = 2600
 /** Time to read one line, and to look at what it is about. */
 const LANDING_TOLD_MS = 2600
+/** It comes on a ramp with this much left. A run gets faster, so that is less than it seems. */
+const LANDING_LEFT_S = 3.2
 /** Before the end of a ramp: time to read five words and to climb. */
 const AGAIN_S = 1.5
 const COACH_SHOWN_MS = 700
@@ -152,7 +154,7 @@ export const createHud = (root: HTMLElement): Hud => {
     let splitUntil = 0
     let advice = ''
     let adviceUntil = 0
-    /** The line about the light comes once, with the first light on the first ramp. */
+    /** The line about the light comes once, on the first ramp where there is a light and time to read. */
     let toldLight = false
     /** The ramp that was left too low. */
     let againAt: number | null = null
@@ -173,7 +175,7 @@ export const createHud = (root: HTMLElement): Hud => {
             adviceUntil = performance.now() + COACH_SHOWN_MS
         }
         // Not at the end of the ramp: there the key for the next one is the news.
-        const hasTime = run.section === 0 && run.mover.onRamp && secondsLeft(run) * 1000 > LANDING_TOLD_MS
+        const hasTime = run.mover.onRamp && secondsLeft(run) > LANDING_LEFT_S
         if (!toldLight && teaches && hasTime && (state.light ?? 0) > 0.5) {
             toldLight = true
             advice = LANDING_HINT
