@@ -98,3 +98,11 @@ test('a tremble on a ramp is not the air, and a new run stands on none', () => {
     assert.ok(raw > 40, `${raw}`)
     assert.ok(felt <= 12, `${felt}`)
 })
+
+test('a run that is taken over on a ramp stands on it at once', () => {
+    const feet = createFeet()
+    feet.begin(true)
+    assert.ok(feet.isDown())
+    feet.begin(false)
+    assert.ok(!feet.isDown())
+})

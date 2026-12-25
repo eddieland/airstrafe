@@ -21,7 +21,8 @@ const CLEAN_LOSS = 0.025
 const ROUGH_LOSS = 0.07
 
 export interface Feet {
-    begin: () => void
+    /** Whether the run begins on a ramp, as one that is taken over in the middle can. */
+    begin: (onRamp: boolean) => void
     /** After every step. `velocity` is what it was before the step. */
     after: (run: Run, velocity: Vec3, wallMs: number) => Touchdown | null
     /** On a ramp, as the body has it: a tremble is not the air. */
@@ -34,8 +35,8 @@ export const createFeet = (): Feet => {
     let left: number | null = null
     return {
         isDown: () => offMs < HOP_MS,
-        begin() {
-            offMs = HOP_MS
+        begin(onRamp) {
+            offMs = onRamp ? 0 : HOP_MS
             left = null
         },
         after({ mover, news, course, lineIndex }, velocity, wallMs) {

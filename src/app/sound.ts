@@ -176,7 +176,7 @@ export const createSound = (make: () => BaseAudioContext = () => new AudioContex
                 drop(120, 48, 0.42 * hard, 0.2)
             }
             if (kept > HEARD_CLEAN) {
-                // Both have to be heard over the wind, which grows with the speed.
+                // The note grows with the speed, as the wind does that it has to be heard over.
                 burst('bandpass', [700, 3600], 0.32 * kept, 0.42)
                 this.strike(STRUCK_HZ * 2 ** ((CLIMB[Math.min(clean, CLIMB.length - 1)] ?? 0) / 12), (0.3 + share * 0.5) * kept)
                 clean += 1

@@ -303,7 +303,7 @@ const restart = (): void => {
     landingMark.clear()
     session.witness.begin()
     session.rescue.begin()
-    feet.begin()
+    feet.begin(session.run.mover.onRamp)
     body.begin()
     sound.begin()
     hud.clear()
@@ -1318,7 +1318,10 @@ const stepShow = (ease: number): void => {
     }
     Object.assign(before, run.mover.position)
     yaw += angleBetween(yaw, (input.yaw / 65_536) * 2 * Math.PI) * ease
+    Object.assign(velocityBefore, run.mover.velocity)
     session.step(run, input)
+    // It leans, and lands without a sound.
+    feet.after(run, velocityBefore, session.wallMs)
 }
 const showOff = (elapsedMs: number): void => {
     const { run } = session

@@ -362,7 +362,7 @@ Nothing on the screen says it. The body and the ears do (`src/app/body.ts`, `src
   ramp is five degrees and no longer three, and begins in the air, toward the next ramp.
 - **The ramp sings,** on the side it is on, and higher the faster you go: nearly an octave over First Light. In the air it
   stops and the wind opens, so the quiet between two ramps can be heard. A tremble of less than a tenth of a second is not
-  the air: there are about fifty of those in a run. The front of a ramp is a thud.
+  the air: there are about fifty of those in a run of First Light. The front of a ramp is a thud.
 - **Dare and Flow** have the notes of their lights and no note for a landing.
 - **Who asks their device for less motion** gets the old lean and none of the other movement.
 
