@@ -353,18 +353,48 @@ the game it starts with its first idea and gets to the best as you play.
 - **On Open Hills** the jet gives more the faster you already rise. Alien leaves the ground 7 seconds before the finish,
   climbs 7,800 units and comes down behind the line.
 
-## Three directions
+## Where it goes: pure surf, taught properly
 
-1. **Pure surf, taught properly.** Ten short courses, daily ghosts, medals. The gap nobody fills is the first hour: say
-   _which_ mistake made you fall, show where you will land, and put you back within a second. Smallest and clearest. Its
-   risk is that the skill stays narrow however well it is taught.
-2. **Hills into ramps.** One game, one key that means "no friction". Skiing brings people in, and the ramps wait at the
-   ends of the hills for those who want them. Courses are partly generated, so there can be many. Its risk is the
-   camera: in surf the view steers, on skis it is free.
-3. **Skis and discs.** A small arena shooter for a few players and bots, where speed is the weapon and the shield. Best
-   fit for combat and for bots, and by far the most work: networking, balance, and players to play against.
+Eddie was shown three directions on 2026-12-25 and said: "I lean 1 for purity". Number 1 was pure surf, taught properly.
+What follows is a session's reading of that, not his words: **the ramp, the speed and the line are the game, and nothing
+goes in that takes attention away from them.** Every choice is held against that sentence. He can change it with one
+word.
 
-I would take the first. Its next piece is a helper that shows where you will land, before any new course.
+**The first hour of somebody new**, as it should be:
+
+1. **The first minute: you surf.** One press, a ramp under you, one key or one thumb. Nothing to read but the one
+   line that says what to do now.
+2. **The first ten minutes: you know why you fell.** You see where you will land before you get there. A fall says in a
+   few plain words what did it, and within a second you are surfing again, on the ramp you fell from.
+3. **The first half hour: you stop looking at the words.** First Light without a fall, then without the help. What is
+   left is how it feels: the lean, the wind, and the quiet between two ramps.
+4. **The hour: you want one more.** Your own ghost is half a second ahead, and you know where you lost it.
+
+**Built next, in this order.** Each only when the one before it is good:
+
+1. **The first hour on the courses that are there:** the landing, the reason for a fall, and the way back.
+2. **The surfing itself, with nothing added to the screen:** speed, wind, the sound of the ramp, the camera, and the
+   moment a transfer lands clean.
+3. **Short courses, daily ghosts and medals:** planned first, and built only if the first two are good.
+
+What is listed under "Watching" as not built waits behind these.
+
+**Left out:**
+
+- A trick, a score, a combo, a pickup or a boost in the timed game. Speed comes from the line or not at all.
+- Anything more on the screen while you surf. A word or a mark comes when it helps, stands in the world where it can,
+  and goes away again.
+- Help that plays. Help shows and steadies; the player surfs.
+- **Hills into ramps** and **skis and discs**, the other two directions. The first splits the camera, which steers in
+  surf and is free on skis. The second needs networking, balance and players before it is any fun.
+
+**Open Hills, Dare and Flow stay as they are.** Purity argues against Open Hills and Dare, so this is a proposal, and
+his to decide:
+
+- **Open Hills:** move it behind every new surf course in `PLACES`, so that it stays last, and build no more on skis. It
+  is a different game on the same core.
+- **Dare and Flow:** take Dare out of the menu, as Guide is, and keep the address. It asks you off the line. Flow is the
+  line, lit, and could stay as a way to learn it.
 
 ## Choices made without asking
 
