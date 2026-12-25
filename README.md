@@ -362,8 +362,8 @@ word.
 
 **The first hour of somebody new**, as it should be:
 
-1. **The first minute: you surf.** One press, a ramp under you, one key or one thumb. Nothing to read but the one line that says what
-   to do now.
+1. **The first minute: you surf.** One press, a ramp under you, one key or one thumb. Nothing to read but the one
+   line that says what to do now.
 2. **The first ten minutes: you know why you fell.** You see where you will land before you get there. A fall says in a
    few plain words what did it, and within a second you are surfing again, on the ramp you fell from.
 3. **The first half hour: you stop looking at the words.** First Light without a fall, then without the help. What is
@@ -388,8 +388,8 @@ What is listed under "Watching" as not built waits behind these.
 - **Hills into ramps** and **skis and discs**, the other two directions. The first splits the camera, which steers in
   surf and is free on skis. The second needs networking, balance and players before it is any fun.
 
-**Open Hills, Dare and Flow stay as they are.** Purity argues against Open Hills and Dare, so this is a proposal, and his
-to decide:
+**Open Hills, Dare and Flow stay as they are.** Purity argues against Open Hills and Dare, so this is a proposal, and
+his to decide:
 
 - **Open Hills:** move it behind every new surf course in `PLACES`, so that it stays last, and build no more on skis. It
   is a different game on the same core.
