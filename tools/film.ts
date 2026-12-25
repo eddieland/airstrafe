@@ -2,13 +2,16 @@
  * Film the bot, frame by frame, however slowly this machine draws:
  * `node tools/film.ts <folder> "course=first-light&sparks=guide&bot=beginner&seed=2" [--from 2] [--to 14] [--fps 30]
  * [--size 667x331] [--quiet] [--desk] [--watch Alien]`. It writes numbered pictures. The page runs on a clock that this
- * script moves. With --watch it is somebody from the board, after a year of practice.
+ * script moves. With --watch it is somebody from the board, after a year of practice. With `--play beginner --seed 17`
+ * it is what a player sees: the bot surfs in their place, falls included.
  */
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+
+import { finishAs } from './pilot.ts'
 
 const [folder = 'film', query = ''] = process.argv.slice(2)
 const argument = (name: string, fallback: string): string => {
@@ -58,6 +61,10 @@ await page.addInitScript(() => {
     localStorage.setItem('airstrafe/world/1', JSON.stringify(world))
     localStorage.setItem('airstrafe/met/1', '1')
 })
+const plays = argument('play', '')
+if (plays === 'beginner' || plays === 'regular' || plays === 'expert') {
+    await finishAs(page, plays, Number(argument('seed', '1')))
+}
 await page.goto(`${address}?gl=1&${query}`)
 await page.waitForSelector('#home:not([hidden])')
 await advance(16)
@@ -66,13 +73,17 @@ const press = async (text: string): Promise<void> => {
     await (process.argv.includes('--desk') ? button.click() : button.tap())
 }
 const watched = argument('watch', '')
-await page.locator(query.includes('sparks=') ? '.line' : '.watch-door').click()
-// Their best is there once all the practice is done.
-await page.waitForSelector('.board[data-busy="false"], .lights-best', { timeout: 120_000 })
-if (watched !== '') {
-    await press(`Watch ${watched}`)
+if (plays === '') {
+    await page.locator(query.includes('sparks=') ? '.line' : '.watch-door').click()
+    // Their best is there once all the practice is done.
+    await page.waitForSelector('.board[data-busy="false"], .lights-best', { timeout: 120_000 })
+    if (watched !== '') {
+        await press(`Watch ${watched}`)
+    } else {
+        await press('Watch the bot')
+    }
 } else {
-    await press('Watch the bot')
+    await press('Play')
 }
 await page.waitForSelector('#home', { state: 'hidden' })
 if (process.argv.includes('--quiet')) {

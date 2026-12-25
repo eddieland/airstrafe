@@ -1,8 +1,9 @@
 import type { Course } from '../core/course.ts'
+import { LEAD_S, secondsLeft } from '../core/flight.ts'
 import { FORWARD, JET, JUMP, LEFT, RIGHT, SKI } from '../core/move.ts'
 import type { Run } from '../core/run.ts'
 import { strafeToward } from '../input/steer.ts'
-import { holdWord, readyHint, sectionHint, startHint } from './words.ts'
+import { holdWord, LANDING_HINT, readyHint, sectionHint, startHint, TOO_HIGH_UNITS, TOO_LOW_UNITS } from './words.ts'
 import type { Hand } from './words.ts'
 
 export interface HudState {
@@ -19,6 +20,8 @@ export interface HudState {
     goes: boolean
     /** The run goes on in this many beats. 0 while it runs. */
     countIn: number
+    /** How much of the light there is that shows where the player is going. Null where a run has none. */
+    light: number | null
     /** There is something to fetch up there, so the coach leaves it alone. */
     highIsFine: boolean
 }
@@ -42,15 +45,14 @@ export const clockText = (ms: number): string => {
 }
 
 const SPLIT_SHOWN_MS = 2600
+/** Before the end of the first ramp: time to read one line, and to see what it is about in the first gap. */
+const LANDING_TOLD_S = 2.6
 const COACH_SHOWN_MS = 700
 const FALL_SHOWN_MS = 2600
 const ABOUT_SHOWN_MS = 4000
-/** Off the line by this much, at a ramp of normal width, is worth a word. */
-const TOO_HIGH_UNITS = 45
-const TOO_LOW_UNITS = 55
 
 /** The mistake being made right now, in words, or nothing. This is what a server map never tells a beginner. */
-const coach = (run: Run, { keys, hand, highIsFine }: HudState): string => {
+const coach = (run: Run, { keys, hand, light, highIsFine }: HudState): string => {
     const { mover, course, settings } = run
     if (run.phase !== 'running' || settings.ski !== null) {
         return ''
@@ -72,6 +74,10 @@ const coach = (run: Run, { keys, hand, highIsFine }: HudState): string => {
     }
     if ((keys & (LEFT | RIGHT)) !== bit) {
         return `${hold}.`
+    }
+    if (light !== null && secondsLeft(run) < LEAD_S) {
+        // Now it is about the next ramp, and leaving this one high is right. The light says it.
+        return ''
     }
     const high = -run.astray * beside.side
     if (high > TOO_HIGH_UNITS * settings.difficulty.rampWidth && !highIsFine) {
@@ -145,6 +151,8 @@ export const createHud = (root: HTMLElement): Hud => {
     let splitUntil = 0
     let advice = ''
     let adviceUntil = 0
+    /** The line about the light stays for the rest of the first ramp. */
+    let toldLight = false
 
     const hintFor = (run: Run, state: HudState): string => {
         const { keys, hand } = state
@@ -163,6 +171,11 @@ export const createHud = (root: HTMLElement): Hud => {
         }
         if (performance.now() < adviceUntil) {
             return advice
+        }
+        const onFirst = teaches && run.section === 0 && course.line[run.lineIndex]?.side !== 0
+        toldLight ||= onFirst && run.mover.onRamp && state.light !== null && (state.light > 0.5 || secondsLeft(run) < LANDING_TOLD_S)
+        if (onFirst && toldLight) {
+            return LANDING_HINT
         }
         // The next ramp's hint while in the air on the way to it.
         const beside = course.line[run.lineIndex + 1]
@@ -227,6 +240,7 @@ export const createHud = (root: HTMLElement): Hud => {
             speed.textContent = '0'
             banner.textContent = ''
             splitUntil = 0
+            toldLight = false
         },
     }
 }
