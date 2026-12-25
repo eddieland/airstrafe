@@ -3,6 +3,12 @@
 Airstrafe is a surfing game in the browser: a deterministic core (`src/core`) that a bot can play without a screen, and
 the picture, sound and menus around it (`src/app`, three.js).
 
+## Why this exists
+
+A game made for fun and for learning. The goal is to wow Eddie, and he says that this has not been met yet. It must
+be good on a phone and may also need a computer. (His word, written down 2026-12-24.) What comes next is in
+`README.md`, "Three directions" and "Not built, in the order I would try it": a session's proposals, not his decisions.
+
 ## Commands
 
 npm, and the Node in `.nvmrc`.
