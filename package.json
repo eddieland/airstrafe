@@ -11,6 +11,7 @@
     "test": "node --test --test-reporter=spec \"{src,tools}/**/*.test.ts\"",
     "check": "npm run typecheck && npm test",
     "measure": "node tools/measure.ts",
+    "listen": "node tools/listen.ts",
     "shots": "node tools/shots.ts",
     "phone": "node tools/phone.ts",
     "pause": "node tools/pause.ts",
