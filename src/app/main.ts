@@ -3,6 +3,7 @@ import './sparks.css'
 import type { Course } from '../core/course.ts'
 import { createForecast, needed } from '../core/flight.ts'
 import type { Landing } from '../core/flight.ts'
+import { createLookout } from '../core/lost.ts'
 import { angleBetween, clamp, stepsFromRadians, vec } from '../core/math.ts'
 import { BACK, FORWARD, JET, JUMP, LEFT, RESPAWN, RIGHT, SKI } from '../core/move.ts'
 import type { Input } from '../core/move.ts'
@@ -103,6 +104,8 @@ interface Session {
     forecast: ((run: Run, input: Input) => Landing | null) | null
     /** Sees why a run falls. */
     witness: Witness
+    /** Sees that a run is lost, long before the fall is called. */
+    isLost: (run: Run) => boolean
     inputs: number[]
     /**
      * Where the player took over from whoever they watched. Every restart comes back to it, and nothing that is kept
@@ -203,6 +206,7 @@ const makeSession = (makeBotNow: Session['makeBot'], raced: boolean): Session =>
         step: createRunner(course, settings),
         forecast: settings.difficulty.strafeAssist > 0 ? createForecast(course, settings) : null,
         witness: createWitness(course, settings),
+        isLost: createLookout(course, settings),
         inputs: [],
         from: null,
         rival,
@@ -269,6 +273,10 @@ const OVER_SHOWN_MS = 4000
 /** Whether this run has gone on for long enough to count as practice for everybody. */
 let counted = false
 const COUNTS_AFTER_MS = 5000
+/** How long the player's run has been lost. */
+let lostMs = 0
+/** Long enough to see what was hit, and no longer: then the game presses the key for the last checkpoint itself. */
+const LOST_SHOWN_MS = 250
 let owedMs = 0
 let roll = 0
 let widen = 0
@@ -293,6 +301,7 @@ const restart = (): void => {
     view.clearGhost()
     landingMark.clear()
     session.witness.begin()
+    lostMs = 0
     hud.clear()
     hands.reset()
     owedMs = 0
@@ -381,9 +390,16 @@ const tick = (yawNow: number): void => {
         const goal = looks ? (input.yaw / 65_536) * 2 * Math.PI : Math.atan2(-x, -z)
         yaw += angleBetween(yaw, goal) * (watched === null ? 1 : Math.min(1, session.wallMs / WATCH_EASE_MS))
     }
+    if (lostMs >= LOST_SHOWN_MS) {
+        // An input like any other, so it is in the recording, and a best run plays back as it was.
+        input.keys |= RESPAWN
+    }
     record(session.inputs, input)
     session.step(run, input)
-    const fall = session.witness.after(run, input)
+    const fall = session.witness.after(run, input, lostMs > 0)
+    // Lost once is lost until the fall.
+    const lost = run.news !== 'fall' && !run.mover.onRamp && (lostMs > 0 || (session.bot === null && session.isLost(run)))
+    lostMs = lost ? lostMs + session.wallMs : 0
     if (canShow() && choices.showsHow) {
         lesson.after(run, input)
     }

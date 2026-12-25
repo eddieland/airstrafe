@@ -302,6 +302,27 @@ The same hand, First Light, 100 runs a row, with no ring. It turns 3 degrees for
   counts for nothing, and neither does going back by hand.
 - **What it cannot say:** whether a person agrees with the reason, or reads it while the ramp starts.
 
+### Back on a ramp within a second
+
+A fall used to be called only far below the course: about a second of dark after the front of a ramp. Now the game knows
+a run is lost when nothing the hands do could bring it back (`src/core/lost.ts`: below every ramp it could reach before
+the fall is called, with the most that the air and the assist can give). A quarter of a second later it presses the key
+for the last checkpoint itself. That press is in the recording like any other, so the core, old bests, the ladder and
+Alien's runs are as they were.
+
+From the hit to the next ramp, in seconds, by the beginner bot in the player's place (half of the falls, and nine in ten):
+
+| Course and settings   | Before     | Now        |
+| --------------------- | ---------- | ---------- |
+| First Light, Easy     | 1.82, 2.15 | 1.01, 1.27 |
+| First Light, Source   | 1.54, 1.83 | 0.91, 1.06 |
+| Long Water, Easy      | 1.53, 1.96 | 0.91, 1.37 |
+
+- **It gives up on nobody:** from every lost moment in the test random hands try to get back, and none does.
+- **A fall on the first ramp still takes 2.5 seconds or more,** because the run starts again from the platform and with
+  the clock at zero. A shorter platform would change every course and every stored run.
+- **The people on the ladder wait as before.** A player who falls now loses about 0.7 s less than they do for it.
+
 ### Skis
 
 On skis the expert is no better than the regular. The course has one hard moment, the sixth gate, and it is hard for
