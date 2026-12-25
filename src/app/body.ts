@@ -8,13 +8,15 @@ import type { Run } from '../core/run.ts'
 export interface Touchdown {
     /** How fast it went into the face, in units a second. */
     impact: number
-    /** 0 to 1: how much of a transfer's speed was kept. A hop along a ramp, and the first drop, have none. */
+    /** It came from another ramp, and not from a hop along this one or from the first drop. */
+    isTransfer: boolean
+    /** 0 to 1: how much of a transfer's speed was kept. Anything else has none. */
     clean: number
 }
 
 /** Off the ramp for less than this is only a tremble. */
 const HOP_MS = 100
-/** Good players lose 2 to 3 of a hundred on a transfer, beginners 5 and more. */
+/** Half of the expert bot's transfers cost less than 2.2 of a hundred, and half of the beginner's more than 4. */
 const CLEAN_LOSS = 0.025
 const ROUGH_LOSS = 0.07
 
@@ -22,20 +24,23 @@ export interface Feet {
     begin: () => void
     /** After every step. `velocity` is what it was before the step. */
     after: (run: Run, velocity: Vec3, wallMs: number) => Touchdown | null
+    /** On a ramp, as the body has it: a tremble is not the air. */
+    isDown: () => boolean
 }
 
 export const createFeet = (): Feet => {
-    let offMs = 0
+    let offMs = HOP_MS
     /** The ramp it left, or null before the first one and after a fall. */
     let left: number | null = null
     return {
+        isDown: () => offMs < HOP_MS,
         begin() {
-            offMs = 0
+            offMs = HOP_MS
             left = null
         },
         after({ mover, news, course, lineIndex }, velocity, wallMs) {
             if (news === 'fall') {
-                offMs = 0
+                offMs = HOP_MS
                 left = null
                 return null
             }
@@ -55,9 +60,11 @@ export const createFeet = (): Feet => {
             const n = mover.rampNormal
             const now = mover.velocity
             const lost = 1 - Math.hypot(now.x, now.y, now.z) / Math.max(1, Math.hypot(x, y, z))
+            const isTransfer = from !== null && left !== from
             return {
+                isTransfer,
                 impact: Math.max(0, -(x * n.x + y * n.y + z * n.z)),
-                clean: from === null || left === from ? 0 : clamp((ROUGH_LOSS - lost) / (ROUGH_LOSS - CLEAN_LOSS), 0, 1),
+                clean: isTransfer ? clamp((ROUGH_LOSS - lost) / (ROUGH_LOSS - CLEAN_LOSS), 0, 1) : 0,
             }
         },
     }
@@ -71,13 +78,14 @@ const READY = 0.3
 /** Units the eyes go down for every unit a second into the face, and the most. */
 const GIVES = 0.024
 const GIVES_MOST = 10
-/** Degrees that a clean transfer widens the picture by. */
+/** Degrees from top to bottom that a clean transfer opens the picture by, of which a good half is seen at once. */
 const PUSH = 5
 const PUSH_COMES_MS = 70
 const PUSH_GOES_MS = 380
 const STEP_S = 1 / 240
 
 export interface Body {
+    /** A new run, or one that goes on elsewhere. The lean stays and finds its own way. */
     begin: () => void
     land: (touchdown: Touchdown) => void
     /** `onto`: how much the face beside the player looks to the right, -1 to 1. In the air it is the next one's. */
@@ -97,8 +105,7 @@ export const createBody = (isCalm: () => boolean): Body => {
     return {
         now,
         begin() {
-            Object.assign(now, { roll: 0, drop: 0, push: 0 })
-            rollSpeed = 0
+            Object.assign(now, { drop: 0, push: 0 })
             dropSpeed = 0
             owed = 0
         },
@@ -107,13 +114,14 @@ export const createBody = (isCalm: () => boolean): Body => {
                 return
             }
             // A spring that is hit: it is deepest a twentieth of a second later, and comes up without a bounce.
-            dropSpeed += Math.min(GIVES_MOST, impact * GIVES) * 18 * Math.E
+            // Hit again on the way down, they have only so much left to give.
+            dropSpeed = Math.min(dropSpeed + impact * GIVES * 18 * Math.E, Math.max(0, GIVES_MOST - now.drop) * 18 * Math.E)
             owed = PUSH * clean
         },
         move(elapsedMs, onto, onRamp) {
             const calm = isCalm()
             const goal = -onto * (calm ? CALM_LEAN : LEAN) * (onRamp ? 1 : calm ? 0 : READY)
-            const [stiff, damp] = calm ? [36, 12] : [110, 15]
+            const [stiff, damp] = calm ? [115, 21.4] : [110, 15]
             for (let left = Math.min(elapsedMs, 120) / 1000; left > 0; left -= STEP_S) {
                 const s = Math.min(left, STEP_S)
                 rollSpeed += ((goal - now.roll) * stiff - rollSpeed * damp) * s

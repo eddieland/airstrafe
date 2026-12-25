@@ -353,17 +353,22 @@ hide which key is next.
 
 Nothing on the screen says it. The body and the ears do (`src/app/body.ts`, `src/app/sound.ts`):
 
-- **A clean transfer** is one that keeps its speed. The expert bot loses 2 to 3 of a hundred, the beginner 5 and more.
-  The picture opens by a few degrees, air rushes, and a struck bar sounds. Every clean one in a row is a note higher, and
-  a rough one starts again at the bottom. The ding at every checkpoint is gone on ramps, because everybody got it.
+- **A clean transfer** is one that costs less than 4 of a hundred of the speed. On First Light the expert bot lands all of
+  them clean, the regular 83 to 88 of a hundred, the beginner half. Air rushes and a struck bar sounds. Every clean one in a
+  row is a note higher, and a rough one or a fall starts again at the bottom. The picture opens by up to three and a half
+  degrees, less for a rougher one, also on an upright phone at full speed. The ding at every checkpoint is gone on ramps,
+  because everybody got it.
 - **The knees give** by a few units, more for a harder landing, and are up again in a third of a second. The lean into the
   ramp is five degrees and no longer three, and begins in the air, toward the next ramp.
 - **The ramp sings,** on the side it is on, and higher the faster you go: nearly an octave over First Light. In the air it
-  stops and the wind opens, so the quiet between two ramps can be heard. The front of a ramp is a thud.
-- **Who asks their device for less motion** gets the old lean and none of the rest.
+  stops and the wind opens, so the quiet between two ramps can be heard. A tremble of less than a tenth of a second is not
+  the air: there are about fifty of those in a run. The front of a ramp is a thud.
+- **Dare and Flow** have the notes of their lights and no note for a landing.
+- **Who asks their device for less motion** gets the old lean and none of the other movement.
 
 `npm run listen` renders the game's own sound over a bot's run, writes it to a file and says how loud each part of it is
-on a ramp and in the air. That shows that it is there, and never that it is beautiful: nobody has heard it.
+on a ramp and in the air. Below 600 Hz it falls by 10 to 13 dB in the air. That shows that it is there, and never that it
+is beautiful: nobody has heard it.
 
 ### Skis
 

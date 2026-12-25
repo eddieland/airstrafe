@@ -305,6 +305,7 @@ const restart = (): void => {
     session.rescue.begin()
     feet.begin()
     body.begin()
+    sound.begin()
     hud.clear()
     hands.reset()
     owedMs = 0
@@ -373,13 +374,13 @@ const feel = (run: Run): void => {
     if (touchdown !== null) {
         body.land(touchdown)
         // Lights to collect have notes of their own.
-        sound.land(sparks.use() === null ? touchdown : { ...touchdown, clean: 0 })
+        sound.land(sparks.use() === null ? touchdown : { ...touchdown, isTransfer: false, clean: 0 })
         return
     }
     const { velocity } = run.mover
     const was = Math.hypot(velocityBefore.x, velocityBefore.z)
     if (run.news !== 'fall' && was > 300 && Math.hypot(velocity.x, velocity.z) < was * HIT_SHARE) {
-        body.land({ impact: was / 2, clean: 0 })
+        body.land({ impact: was / 2, isTransfer: false, clean: 0 })
         sound.hit()
     }
 }
@@ -457,6 +458,7 @@ const tick = (yawNow: number): void => {
         }
     }
     if (run.news === 'fall') {
+        sound.begin()
         sound.chime(147)
         if (run.phase === 'ready') {
             restart()
@@ -684,6 +686,15 @@ const nextSide = ({ course, settings, lineIndex }: Run): number => {
     return 0
 }
 
+/** How much the face beside the player looks to the right of the picture, -1 to 1: the next one's, in the air. */
+const facing = (run: Run): number => {
+    const { rampNormal, onGround } = run.mover
+    if (feet.isDown()) {
+        return rampNormal.x * Math.cos(yaw) - rampNormal.z * Math.sin(yaw)
+    }
+    return onGround ? 0 : nextSide(run) * 0.7
+}
+
 const frame = (elapsedMs: number): void => {
     readHands(elapsedMs)
     if (playing && countInMs > 0) {
@@ -723,8 +734,8 @@ const frame = (elapsedMs: number): void => {
     // Speed is felt in three places: the picture widens, leans into the ramp, and the wind draws lines.
     const ease = 1 - Math.exp(-elapsedMs / 140)
     widen = mix(widen, clamp((speed - 300) / 2000, 0, 1) * 24, ease)
-    const onto = mover.onRamp ? mover.rampNormal.x * Math.cos(yaw) - mover.rampNormal.z * Math.sin(yaw) : nextSide(run) * 0.7
-    body.move(elapsedMs * pace, onto, mover.onRamp)
+    const onto = facing(run)
+    body.move(elapsedMs * pace, onto, feet.isDown())
     eye.y -= body.now.drop
     if (ghost !== null) {
         ghostAt.x = mix(ghostBefore.x, ghost.run.mover.position.x, part)
@@ -740,7 +751,8 @@ const frame = (elapsedMs: number): void => {
         yaw,
         pitch,
         roll: body.now.roll,
-        fovDeg: choices.fovDeg + widen + body.now.push + kick,
+        fovDeg: choices.fovDeg + widen + kick,
+        push: body.now.push,
         velocity: v,
         // Too close, it would be all you see.
         ghost: ghost !== null && apart > 150 ? ghostAt : null,
@@ -773,7 +785,7 @@ const frame = (elapsedMs: number): void => {
         touch.light(lit)
     }
     const moving = playing && countInMs === 0 && run.phase !== 'finished'
-    sound.update(moving ? Math.hypot(v.x, v.y, v.z) : 0, moving && mover.onRamp, -onto)
+    sound.update(moving ? Math.hypot(v.x, v.y, v.z) : 0, moving && feet.isDown(), -onto)
 }
 
 const LIGHTS: [ButtonId, number][] = [
@@ -1617,6 +1629,7 @@ if (at === null) {
         tick(yaw)
         if (i % 2 === 0) {
             const { velocity } = session.run.mover
+            body.move(session.wallMs * 2, facing(session.run), feet.isDown())
             widen = mix(widen, clamp((Math.hypot(velocity.x, velocity.z) - 300) / 2000, 0, 1) * 24, 0.1)
         }
     }

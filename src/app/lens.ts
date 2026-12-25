@@ -20,15 +20,16 @@ const upFrom43 = (angle: number): number => across(angle, 0.75)
 
 /**
  * The camera's angle from top to bottom, in degrees, for a field of view counted on a 4:3 screen as the old games did.
- * A wider screen keeps the height of that picture and shows more at the sides.
+ * A wider screen keeps the height of that picture and shows more at the sides. `push` is a moment's worth of degrees on
+ * top, which the fastest run on an upright phone has room for too.
  */
-export const verticalFov = (fovDeg: number, aspect: number, small: boolean): number => {
+export const verticalFov = (fovDeg: number, aspect: number, small: boolean, push = 0): number => {
     const plain = upFrom43(fovDeg * DEGREE)
     if (!small) {
-        return plain / DEGREE
+        return plain / DEGREE + push
     }
     const usual = upFrom43(USUAL)
     const enough = Math.min(TALLEST, across(NARROWEST, 1 / aspect))
     const fitted = Math.min(Math.max(usual, enough), across(WIDEST, 1 / aspect))
-    return Math.min(fitted + plain - usual, MOST) / DEGREE
+    return Math.min(fitted + plain - usual, MOST) / DEGREE + push
 }

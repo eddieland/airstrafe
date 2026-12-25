@@ -56,8 +56,8 @@ const { landings, parts, peak, samples } = (await page.evaluate(`(async ({ cours
             }
             const { velocity: v, rampNormal: n } = run.mover
             const moves = run.phase === 'running'
-            onRamp.push(moves ? run.mover.onRamp : null)
-            sound.update(moves ? Math.hypot(v.x, v.y, v.z) : 0, moves && run.mover.onRamp, -Math.sign(n.x))
+            onRamp.push(moves ? feet.isDown() : null)
+            sound.update(moves ? Math.hypot(v.x, v.y, v.z) : 0, moves && feet.isDown(), -Math.sign(n.x))
             audio.resume()
         })
     }

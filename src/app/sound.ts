@@ -2,6 +2,8 @@ import { clamp, createRandom } from '../core/math.ts'
 import type { Touchdown } from './body.ts'
 
 export interface Sound {
+    /** A new run, or a fall: clean transfers are counted from the start. */
+    begin: () => void
     /** Has to be called from a tap, a click or a key: browsers stay silent until then. */
     start: () => void
     /** The page went away. The next `start` brings it back. */
@@ -45,7 +47,11 @@ const layer = (audio: BaseAudioContext, noise: AudioBuffer, out: AudioNode, type
 }
 
 const LOUD = 0.75
-/** Clean transfers in a row climb these, over the note of a struck bar at 440. */
+/** A transfer that keeps this much, of what body.ts calls clean, is one to hear: it cost less than 4 of a hundred. */
+const HEARD_CLEAN = 0.65
+/** The note of a struck bar, above the song of the ramp. */
+const STRUCK_HZ = 660
+/** Clean transfers in a row climb these over it. */
 const CLIMB = [0, 2, 4, 7, 9, 12, 14, 16] as const
 
 /**
@@ -66,11 +72,15 @@ export const createSound = (make: () => BaseAudioContext = () => new AudioContex
     /** Clean transfers in a row. */
     let clean = 0
     let master: GainNode | null = null
+    /** How fast the run is, of the fastest. */
+    let share = 0
     let muted = false
+    /** Its clock stands still, and what is asked of it now would all sound at once when it wakes. */
+    const sleeps = (): boolean => context instanceof AudioContext && context.state !== 'running'
 
     /** Noise that comes at once and goes, through a filter that moves from one place to another. */
     const burst = (type: BiquadFilterType, [from, to]: readonly [number, number], loud: number, seconds: number): void => {
-        if (context === null || master === null || noise === null) {
+        if (context === null || master === null || noise === null || sleeps()) {
             return
         }
         const now = context.currentTime
@@ -89,7 +99,7 @@ export const createSound = (make: () => BaseAudioContext = () => new AudioContex
     }
     /** A low note that falls. */
     const drop = (from: number, to: number, loud: number, seconds: number): void => {
-        if (context === null || master === null) {
+        if (context === null || master === null || sleeps()) {
             return
         }
         const now = context.currentTime
@@ -105,6 +115,9 @@ export const createSound = (make: () => BaseAudioContext = () => new AudioContex
     }
 
     return {
+        begin() {
+            clean = 0
+        },
         start() {
             if (context !== null) {
                 void (context as AudioContext).resume()
@@ -137,7 +150,7 @@ export const createSound = (make: () => BaseAudioContext = () => new AudioContex
                 return
             }
             const now = context.currentTime
-            const share = clamp(speed / 2200, 0, 1.4)
+            share = clamp(speed / 2200, 0, 1.4)
             // In the air there is only the wind, and it opens.
             const open = onRamp ? 0.7 : 1.25
             wind.filter.frequency.setTargetAtTime((220 + share * 1500) * open, now, 0.08)
@@ -156,18 +169,18 @@ export const createSound = (make: () => BaseAudioContext = () => new AudioContex
             }
             pan?.setTargetAtTime(clamp(side, -1, 1) * 0.5, now, 0.05)
         },
-        land({ impact, clean: kept }) {
+        land({ impact, isTransfer, clean: kept }) {
             const hard = clamp((impact - 40) / 420, 0, 1)
-            if (hard === 0) {
-                return
+            if (hard > 0) {
+                burst('lowpass', [420, 90], 0.5 * hard, 0.16)
+                drop(120, 48, 0.42 * hard, 0.2)
             }
-            burst('lowpass', [420, 90], 0.5 * hard, 0.16)
-            drop(120, 48, 0.42 * hard, 0.2)
-            if (kept > 0.4) {
+            if (kept > HEARD_CLEAN) {
+                // Both have to be heard over the wind, which grows with the speed.
                 burst('bandpass', [700, 3600], 0.32 * kept, 0.42)
-                this.strike(440 * 2 ** ((CLIMB[Math.min(clean, CLIMB.length - 1)] ?? 0) / 12), 0.3 * kept)
+                this.strike(STRUCK_HZ * 2 ** ((CLIMB[Math.min(clean, CLIMB.length - 1)] ?? 0) / 12), (0.3 + share * 0.5) * kept)
                 clean += 1
-            } else if (impact > 150) {
+            } else if (isTransfer) {
                 clean = 0
             }
         },
@@ -177,7 +190,7 @@ export const createSound = (make: () => BaseAudioContext = () => new AudioContex
             drop(90, 32, 0.7, 0.4)
         },
         chime(hz) {
-            if (context === null || master === null) {
+            if (context === null || master === null || sleeps()) {
                 return
             }
             const now = context.currentTime
@@ -191,7 +204,7 @@ export const createSound = (make: () => BaseAudioContext = () => new AudioContex
             tone.stop(now + 0.6)
         },
         strike(hz, loud) {
-            if (context === null || master === null) {
+            if (context === null || master === null || sleeps()) {
                 return
             }
             const now = context.currentTime

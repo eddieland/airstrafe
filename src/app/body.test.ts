@@ -46,7 +46,7 @@ const film = (body: ReturnType<typeof createBody>, frameMs: number, seconds: num
 test('the knees give and are up again within a third of a second, at any frame rate', () => {
     for (const frameMs of [1000 / 144, 1000 / 60, 1000 / 30]) {
         const body = createBody(() => false)
-        body.land({ impact: 350, clean: 1 })
+        body.land({ impact: 350, isTransfer: true, clean: 1 })
         const frames = film(body, frameMs, 1.5)
         const deepest = Math.max(...frames.map(({ drop }) => drop))
         assert.ok(deepest > 5 && deepest < 10, `${deepest} at ${frameMs}`)
@@ -60,6 +60,41 @@ test('the knees give and are up again within a third of a second, at any frame r
 
 test('a picture that is asked to be calm does not drop and is not pushed', () => {
     const body = createBody(() => true)
-    body.land({ impact: 500, clean: 1 })
+    body.land({ impact: 500, isTransfer: true, clean: 1 })
     assert.ok(film(body, 16, 1).every(({ drop, push }) => drop === 0 && push === 0))
+})
+
+test('three hard landings at once give no more than one', () => {
+    const body = createBody(() => false)
+    let deepest = 0
+    for (let i = 0; i < 3; i += 1) {
+        body.land({ impact: 900, isTransfer: false, clean: 0 })
+        deepest = Math.max(deepest, ...film(body, 16, 0.064).map(({ drop }) => drop))
+    }
+    assert.ok(deepest < 11, `${deepest}`)
+})
+
+test('a tremble on a ramp is not the air, and a new run stands on none', () => {
+    const settings = clonePreset('source')
+    const course = makeCourse('first-light', settings)
+    const { wallMs } = steppingOf(settings)
+    const step = createRunner(course, settings)
+    const run = createRun(course, settings)
+    const bot = makeBot(settings, 'expert', 1)
+    const feet = createFeet()
+    assert.ok(!feet.isDown())
+    let raw = 0
+    let felt = 0
+    let was = [false, false]
+    while (run.phase !== 'finished') {
+        const velocity = { ...run.mover.velocity }
+        step(run, bot(run))
+        feet.after(run, velocity, wallMs)
+        const now = [run.mover.onRamp, feet.isDown()]
+        raw += now[0] === was[0] ? 0 : 1
+        felt += now[1] === was[1] ? 0 : 1
+        was = now
+    }
+    assert.ok(raw > 40, `${raw}`)
+    assert.ok(felt <= 12, `${felt}`)
 })

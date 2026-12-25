@@ -40,6 +40,8 @@ export interface Frame {
     roll: number
     /** Horizontal field of view on a 4:3 screen, in degrees, as the old games counted it. */
     fovDeg: number
+    /** Degrees from top to bottom, for a moment, on top of everything. */
+    push: number
     velocity: Vec3
     ghost: Vec3 | null
 }
@@ -404,7 +406,7 @@ export const createView = async (canvas: HTMLCanvasElement, forceWebGL: boolean)
             }
             camera.position.set(frame.eye.x, frame.eye.y, frame.eye.z)
             camera.rotation.set(frame.pitch, frame.yaw, frame.roll)
-            camera.fov = verticalFov(frame.fovDeg, camera.aspect, small)
+            camera.fov = verticalFov(frame.fovDeg, camera.aspect, small, frame.push)
             camera.updateProjectionMatrix()
             sky.position.copy(camera.position)
             drawWind(frame.eye, frame.velocity)
