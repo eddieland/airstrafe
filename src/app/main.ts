@@ -23,6 +23,7 @@ import { createHands, DRAG_DEG_PER_PX, DRAG_PITCH_SHARE, helpTurn } from '../inp
 import type { PersonId } from '../ladder/people.ts'
 import { againstBest, againstRival, NOT_KEPT, partName, partsOf, teacherOf } from './arrival.ts'
 import type { Line, Other, Stretch } from './arrival.ts'
+import { createBody, createFeet } from './body.ts'
 import { isPreset, loadChoices, modeOf, saveChoices, saveMet, settingsOf } from './choices.ts'
 import type { Against, Choices } from './choices.ts'
 import { make, makeIconButton } from './dom.ts'
@@ -275,11 +276,14 @@ const OVER_SHOWN_MS = 4000
 let counted = false
 const COUNTS_AFTER_MS = 5000
 let owedMs = 0
-let roll = 0
 let widen = 0
+const feet = createFeet()
 const before = vec(0, 0, 0)
+const velocityBefore = vec(0, 0, 0)
 const ghostBefore = vec(0, 0, 0)
 const eye = vec(0, 0, 0)
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+const body = createBody(() => still.matches)
 const ghostAt = vec(0, 0, 0)
 
 const restart = (): void => {
@@ -299,6 +303,8 @@ const restart = (): void => {
     landingMark.clear()
     session.witness.begin()
     session.rescue.begin()
+    feet.begin()
+    body.begin()
     hud.clear()
     hands.reset()
     owedMs = 0
@@ -356,6 +362,28 @@ const keysHeld = (run: Run): number => {
     return keys | hands.keysFor(run, held, now === 'thumb', yaw)
 }
 
+/** Into the front of a ramp, as it sounds: this much of the speed is gone in one step. */
+const HIT_SHARE = 0.6
+/** What a step does to the body and the ears. */
+const feel = (run: Run): void => {
+    const touchdown = feet.after(run, velocityBefore, session.wallMs)
+    if (!playing) {
+        return
+    }
+    if (touchdown !== null) {
+        body.land(touchdown)
+        // Lights to collect have notes of their own.
+        sound.land(sparks.use() === null ? touchdown : { ...touchdown, clean: 0 })
+        return
+    }
+    const { velocity } = run.mover
+    const was = Math.hypot(velocityBefore.x, velocityBefore.z)
+    if (run.news !== 'fall' && was > 300 && Math.hypot(velocity.x, velocity.z) < was * HIT_SHARE) {
+        body.land({ impact: was / 2, clean: 0 })
+        sound.hit()
+    }
+}
+
 const WATCH_EASE_MS = 90
 /** One step of the simulation, and what follows from it. */
 const tick = (yawNow: number): void => {
@@ -392,7 +420,9 @@ const tick = (yawNow: number): void => {
         input.keys |= RESPAWN
     }
     record(session.inputs, input)
+    Object.assign(velocityBefore, run.mover.velocity)
     session.step(run, input)
+    feel(run)
     const fall = session.witness.after(run, input, session.rescue.isLost())
     if (session.bot === null) {
         session.rescue.after(run)
@@ -421,7 +451,8 @@ const tick = (yawNow: number): void => {
         const split = run.splitsMs.at(-1) ?? 0
         const theirs = rival?.splitsMs[run.splitsMs.length - 1]
         hud.split(split, theirs === undefined ? null : split - theirs, rival?.label ?? '')
-        if (run.news === 'checkpoint') {
+        // On ramps the landing says it.
+        if (run.news === 'checkpoint' && session.settings.ski !== null) {
             sound.chime(587)
         }
     }
@@ -639,6 +670,20 @@ const landingNow = (): Landing | null => {
     return forecast(run, { yaw: session.bot === null ? stepsFromRadians(yaw) : sentYaw, keys: keysNow() })
 }
 
+/** The side of the ramp that comes next: 1 is a face that looks to the right. */
+const nextSide = ({ course, settings, lineIndex }: Run): number => {
+    if (settings.ski !== null) {
+        return 0
+    }
+    for (let i = lineIndex; i < course.line.length; i += 1) {
+        const side = course.line[i]?.side ?? 0
+        if (side !== 0) {
+            return side
+        }
+    }
+    return 0
+}
+
 const frame = (elapsedMs: number): void => {
     readHands(elapsedMs)
     if (playing && countInMs > 0) {
@@ -678,8 +723,9 @@ const frame = (elapsedMs: number): void => {
     // Speed is felt in three places: the picture widens, leans into the ramp, and the wind draws lines.
     const ease = 1 - Math.exp(-elapsedMs / 140)
     widen = mix(widen, clamp((speed - 300) / 2000, 0, 1) * 24, ease)
-    const onto = mover.onRamp ? mover.rampNormal.x * Math.cos(yaw) - mover.rampNormal.z * Math.sin(yaw) : 0
-    roll = mix(roll, -onto * 0.075, ease * 0.7)
+    const onto = mover.onRamp ? mover.rampNormal.x * Math.cos(yaw) - mover.rampNormal.z * Math.sin(yaw) : nextSide(run) * 0.7
+    body.move(elapsedMs * pace, onto, mover.onRamp)
+    eye.y -= body.now.drop
     if (ghost !== null) {
         ghostAt.x = mix(ghostBefore.x, ghost.run.mover.position.x, part)
         ghostAt.y = mix(ghostBefore.y, ghost.run.mover.position.y, part)
@@ -693,8 +739,8 @@ const frame = (elapsedMs: number): void => {
         eye,
         yaw,
         pitch,
-        roll,
-        fovDeg: choices.fovDeg + widen + kick,
+        roll: body.now.roll,
+        fovDeg: choices.fovDeg + widen + body.now.push + kick,
         velocity: v,
         // Too close, it would be all you see.
         ghost: ghost !== null && apart > 150 ? ghostAt : null,
@@ -727,7 +773,7 @@ const frame = (elapsedMs: number): void => {
         touch.light(lit)
     }
     const moving = playing && countInMs === 0 && run.phase !== 'finished'
-    sound.update(moving ? Math.hypot(v.x, v.y, v.z) : 0, moving && mover.onRamp)
+    sound.update(moving ? Math.hypot(v.x, v.y, v.z) : 0, moving && mover.onRamp, -onto)
 }
 
 const LIGHTS: [ButtonId, number][] = [
@@ -1220,7 +1266,6 @@ const SHOW_PACE = 0.5
 const FADE_MS = 260
 /** Its view follows more slowly than a player's: this is to be looked at. */
 const SHOW_EASE_MS = 240
-const still = matchMedia('(prefers-reduced-motion: reduce)')
 const veil = element('veil')
 let shownPlace = ''
 let lookTimer: ReturnType<typeof setTimeout> | undefined
@@ -1571,9 +1616,8 @@ if (at === null) {
     for (let i = 0; i < target; i += 1) {
         tick(yaw)
         if (i % 2 === 0) {
-            const { onRamp, velocity } = session.run.mover
+            const { velocity } = session.run.mover
             widen = mix(widen, clamp((Math.hypot(velocity.x, velocity.z) - 300) / 2000, 0, 1) * 24, 0.1)
-            roll = mix(roll, onRamp ? roll : 0, 0.1)
         }
     }
     pitch = Number(params.get('pitch') ?? -0.16)
