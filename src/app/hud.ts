@@ -172,7 +172,9 @@ export const createHud = (root: HTMLElement): Hud => {
             advice = now
             adviceUntil = performance.now() + COACH_SHOWN_MS
         }
-        if (!toldLight && teaches && run.section === 0 && run.mover.onRamp && (state.light ?? 0) > 0.5) {
+        // Not at the end of the ramp: there the key for the next one is the news.
+        const hasTime = run.section === 0 && run.mover.onRamp && secondsLeft(run) * 1000 > LANDING_TOLD_MS
+        if (!toldLight && teaches && hasTime && (state.light ?? 0) > 0.5) {
             toldLight = true
             advice = LANDING_HINT
             adviceUntil = performance.now() + LANDING_TOLD_MS

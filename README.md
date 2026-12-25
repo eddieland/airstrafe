@@ -328,6 +328,21 @@ the falls, and nine in ten). The hit is the step that takes 40 of 100 of the spe
   game asks only where the hands lead as they are.
 - **The people on the ladder wait as before.** A player who falls on First Light now loses about 0.7 s less than they do.
 
+### What the ramp looks like at speed
+
+On film, a run at 435 units a second and one at 1215 looked the same, and the ramp was a flat brown wall. Nothing was
+added to the screen for it. The ramp itself changed (`src/app/look.tsl.ts`):
+
+- **Polished dark stone.** Seen from along its face it holds the light of the sky ahead, so the way you go is bright and
+  what is under you is dark. The arrows and the ring stand out more.
+- **Fine marks along it and thinner ribs, near the eye only.** They stream past, and that is what tells slow from fast.
+  The lines of wind grow longer with the speed too.
+- **On a desk the words moved up,** as they were on a phone. They lay over the place where the next ramp comes from.
+- **Lines have no dots any more.** The width of a line came from a distance that jumps halfway to the next one.
+
+The software renderer draws a frame of 640 by 360 in 25.8 ms, and in 25.0 before, by turns on one machine. What a real
+GPU makes of it nobody has measured.
+
 ### Skis
 
 On skis the expert is no better than the regular. The course has one hard moment, the sixth gate, and it is hard for

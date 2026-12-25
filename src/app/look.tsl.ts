@@ -38,14 +38,15 @@ const COLD = rgb(0x5f_d4_e6)
 
 /** Pixels to the thinnest line. On a phone one pixel is too fine to see. */
 const thinnest = uniform(1)
-/** A line of a set width in units, that never gets thinner than that and dims instead. */
-const line = (at: Node<'float'>, width: number): Node<'float'> => {
-    const pixel = fwidth(at).mul(thinnest).add(1e-4)
+/** A line of a set width in units, that never gets thinner than that and dims instead. `change` is how fast `at` runs. */
+const line = (at: Node<'float'>, width: number, change = at): Node<'float'> => {
+    const pixel = fwidth(change).mul(thinnest).add(1e-4)
     const wide = max(pixel, width)
     return smoothstep(wide.add(pixel), wide, at.abs()).mul(float(width).div(wide).clamp(0.12, 1))
 }
-const every = (at: Node<'float'>, spacing: number): Node<'float'> =>
-    at.div(spacing).add(0.5).fract().sub(0.5).mul(spacing)
+/** One line in every `spacing`. Halfway between two of them the distance jumps, and what is measured there is dots. */
+const lines = (at: Node<'float'>, spacing: number, width: number): Node<'float'> =>
+    line(at.div(spacing).add(0.5).fract().sub(0.5).mul(spacing), width, at)
 
 const FOG = 0.000_13
 /** The next ramp is only a few millimeters on a phone, so less of the air lies over it. */
@@ -101,15 +102,32 @@ export const createLook = (): Look => {
         const { x: along, y: across, z: width, w: ridden } = place
         const tint = mix(COLD, WARM, ridden)
         const edge = max(line(across.sub(5), 5), line(across.sub(width.sub(6)), 6))
-        const ribs = line(every(along, 256), 3).mul(0.5)
-        const grain = line(every(across, 48), 1).mul(0.16)
+        const ribs = lines(along, 256, 3).mul(0.5)
+        const grain = lines(across, 48, 1).mul(0.16)
         // Arrowheads down the line a good run takes.
         const fromLine = across.sub(width.mul(0.42)).abs()
-        const head = line(every(along.add(fromLine.mul(0.9)), 256), 7).mul(smoothstep(46, 40, fromLine))
+        const head = lines(along.add(fromLine.mul(0.9)), 256, 7).mul(smoothstep(46, 40, fromLine))
         const glow = edge.mul(1.1).add(ribs).add(grain).add(head.mul(ridden).mul(1.2))
         const face = across.greaterThanEqual(0).select(float(1), float(0))
-        const wash = smoothstep(width, 0, across).mul(0.05).mul(face)
-        ramp.colorNode = vec4(fogged(light(STONE).add(tint.mul(glow.mul(face).add(wash)))), 1)
+        // Fine marks that lie along the ramp and thinner ribs, near the eye only: what tells a slow run from a fast one.
+        const away = positionWorld.sub(cameraPosition)
+        const near = smoothstep(1300, 150, away.length())
+        const row = across.div(14).floor()
+        const shift = row.mul(127.1).sin().mul(43758.5453).fract()
+        const cell = along.div(420).add(shift.mul(7))
+        const lot = cell.floor().mul(269.5).add(row.mul(183.3)).sin().mul(43758.5453).fract()
+        const mark = smoothstep(0, 0.04, cell.fract()).mul(smoothstep(lot.mul(0.5).add(0.08), lot.mul(0.5), cell.fract()))
+        const marks = mark.mul(lines(across.sub(7), 14, 0.35)).mul(lot)
+        const fine = lines(along, 64, 0.7).mul(0.16)
+        const flow = max(marks.mul(0.5), fine).mul(near)
+        // Polished: seen from along its face, it holds the light of the sky ahead.
+        const look = normalize(away)
+        const onto = dot(normalWorld, look)
+        const mirrored = air(look.sub(normalWorld.mul(onto.mul(2))))
+        const sheen = float(1).sub(onto.abs()).pow(5).mul(0.8).mul(mix(0.4, 1, ridden)).mul(lot.mul(0.25).mul(near).add(0.85))
+        const plain = STONE.mul(normalWorld.y.mul(0.8).add(1.2)).add(HIGH.mul(normalWorld.y.mul(0.08).add(0.08)))
+        const lit = mix(plain, mirrored, sheen.mul(face))
+        ramp.colorNode = vec4(fogged(lit.add(tint.mul(glow.add(flow).mul(face)))), 1)
     }
 
     const stone = new MeshBasicNodeMaterial()
@@ -142,8 +160,8 @@ export const createLook = (): Look => {
     ground.fog = false
     {
         const height = positionWorld.y
-        const contour = line(every(height, 60), 1.6).mul(0.5)
-        const grid = max(line(every(positionWorld.x, 512), 2), line(every(positionWorld.z, 512), 2)).mul(0.22)
+        const contour = lines(height, 60, 1.6).mul(0.5)
+        const grid = max(lines(positionWorld.x, 512, 2), lines(positionWorld.z, 512, 2)).mul(0.22)
         // Slopes that fall away toward the finish are warm, slopes that rise are cold: where to land, at a glance.
         const falls = smoothstep(-0.12, 0.12, normalWorld.z.negate())
         const tint = mix(COLD, WARM, falls)

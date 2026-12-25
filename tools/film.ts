@@ -24,7 +24,7 @@ const fps = Number(argument('fps', '30'))
 const [width = 667, height = 331] = argument('size', '667x331').split('x').map(Number)
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const server = await createServer({ root, logLevel: 'error', server: { port: 5190 } })
+const server = await createServer({ root, logLevel: 'error', server: { port: Number(process.env['PORT'] ?? 5190) } })
 await server.listen()
 const [address = ''] = server.resolvedUrls?.local ?? []
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
