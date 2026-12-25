@@ -122,21 +122,29 @@ export const holdWord = (hand: Hand, key: number): string => {
     }[hand]
 }
 
-/** After a fall: the one mistake that made it, and what to do about it. Only what happened when no mistake stands out. */
-export const fallText = (hand: Hand, fall: Fall | null): string => {
+/**
+ * After a fall: the one mistake that made it, and what to do about it. Only what happened when no mistake stands out.
+ * `section` is where the player is now: often not at the ramp it is about.
+ */
+export const fallText = (hand: Hand, fall: Fall | null, section: number): string => {
     if (fall === null) {
         return 'You fell. Go again.'
     }
     if (fall.why === 'key') {
         const hold = holdWord(hand, fall.key)
-        return hold === '' ? 'You fell. Go again.' : `You slid off. ${hold} for as long as you are on this ramp.`
+        if (hold === '') {
+            return 'You fell. Go again.'
+        }
+        return section === fall.section
+            ? `You slid off. ${hold} for as long as you are on this ramp.`
+            : 'You slid off. Hold the side of a ramp for as long as you are on it.'
     }
     return {
         start: 'You missed the first ramp. Go straight off the front.',
         forward: hand === 'keys' ? 'W pushed you off the ramp. Let go of it in the air.' : 'You fell. Go again.',
         bottom: 'You slid off the bottom. Turn a little toward the ramp.',
         top: 'You went over the top. Turn a little away from the ramp.',
-        low: 'You left this ramp too low. Turn a little toward it before it ends.',
+        low: 'You left the ramp too low. Turn a little toward it before it ends.',
         slow: 'Too slow for the gap. Turn away from the ramp first, and toward it at the end.',
     }[fall.why]
 }

@@ -19,12 +19,16 @@ import type { Brush } from './world.ts'
  * - `bottom`, `top`: off the ramp by its lower edge, or over its ridge.
  * - `low`: it left the ramp too low, and a run that left it higher would have landed.
  * - `slow`: it was too slow for the gap, and a faster one would have landed.
+ *
+ * For the last two the same flight, played again as it was, must not land: then it was lost in the air, and nobody knows how.
  */
 export type Why = 'start' | 'forward' | 'key' | 'bottom' | 'top' | 'low' | 'slow'
 export interface Fall {
     why: Why
     /** The strafe key of the ramp it is about, or 0. */
     key: number
+    /** The section of that ramp. The player can be back at another one. */
+    section: number
 }
 
 export interface Witness {
@@ -44,12 +48,19 @@ interface Touch {
     high: number
     input: Input
     leftS: number
+    offKeyMs: number
 }
 
 /** Hands off the right key, or on W, for this long is no slip of a finger. */
 const HELD_WRONG_MS = 180
 /** Longer off a ramp than a hop. */
 const GONE_MS = 600
+/** A key that is wrong pushes the player off within this time, and it still counts. */
+const PUSHED_MS = 250
+/** Into the front of a ramp: this share of the speed is left. What it touches after that is not surfing. */
+const STRUCK = 0.6
+/** The share of the speed a ramp was laid out for that is surfing. */
+const SURFS = 0.45
 /** A little lower than the line is where the good runs leave too. */
 const LOW_UNITS = -12
 /** The share of the speed a gap was laid out for that is too little. */
@@ -71,6 +82,7 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
         high: 0,
         input: { yaw: 0, keys: 0 },
         leftS: 0,
+        offKeyMs: 0,
     }
     let touched = false
     let fromStart = false
@@ -80,6 +92,9 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
     let awayMs = 0
     /** Beside the line at the last step before the fall, up the face of the ramp that was left. */
     let highNow = 0
+    let speedBefore = 0
+    /** It ran into something. Null when it did so while on a ramp, and why is anybody's guess. */
+    let struck: boolean | null = false
 
     const begin = (): void => {
         touched = false
@@ -88,6 +103,8 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
         offKeyMs = 0
         awayMs = 0
         highNow = 0
+        speedBefore = 0
+        struck = false
     }
 
     /** What the flight would have been from the last touch, moved up the face and at another speed. */
@@ -121,6 +138,10 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
         if (!touched) {
             return fromStart ? 'start' : null
         }
+        const speed = horizontalSpeed(last.velocity)
+        if (struck === null || speed < (course.sections[last.section]?.speed ?? 0) * SURFS) {
+            return null
+        }
         const { above, below } = roomAt(course, last.section)
         if (last.high > above) {
             // On the far face, whatever came next.
@@ -131,14 +152,13 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
             if (forwardMs > HELD_WRONG_MS) {
                 return 'forward'
             }
-            if (offKeyMs > HELD_WRONG_MS) {
+            if (last.offKeyMs > HELD_WRONG_MS) {
                 return 'key'
             }
             return last.high < EDGE_UNITS - below ? 'bottom' : highNow > above ? 'top' : null
         }
         const laid = course.sections[last.section + 1]?.speed
-        const speed = horizontalSpeed(last.velocity)
-        if (laid === undefined) {
+        if (laid === undefined || instead(run, 0, 1) === 'face') {
             return null
         }
         const low = last.high < LOW_UNITS && instead(run, 10 - last.high, 1) === 'face'
@@ -159,10 +179,11 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
             if (news === 'fall') {
                 const side = course.line[last.lineIndex]?.side ?? 0
                 // Back to the checkpoint because the player wanted to, and not because they were falling.
-                const wanted = (input.keys & RESPAWN) !== 0 && awayMs < GONE_MS
+                const wanted = (input.keys & RESPAWN) !== 0 && (!touched || awayMs < GONE_MS)
                 const why = wanted ? null : judge(run)
+                const { section } = last
                 begin()
-                return why === null ? null : { why, key: side === 1 ? LEFT : side === -1 ? RIGHT : 0 }
+                return why === null ? null : { why, key: side === 1 ? LEFT : side === -1 ? RIGHT : 0, section: why === 'start' ? 0 : section }
             }
             const beside = course.line[run.lineIndex]
             fromStart ||= run.phase === 'ready' || news === 'start'
@@ -172,15 +193,25 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
             const side = course.line[last.lineIndex]?.side ?? 0
             highNow = -run.astray * side
             awayMs += wallMs
-            if (!mover.onRamp) {
+            const speed = horizontalSpeed(mover.velocity)
+            if (speedBefore > 200 && speed < speedBefore * STRUCK) {
+                struck = awayMs > 2 * wallMs ? true : null
+            }
+            speedBefore = speed
+            const right = beside.side === 1 ? LEFT : RIGHT
+            if (beside.side === 0 || (input.keys & (LEFT | RIGHT)) === right) {
+                offKeyMs = 0
+            } else {
+                offKeyMs += wallMs
+            }
+            if (awayMs < PUSHED_MS && beside.section === last.section) {
+                last.offKeyMs = Math.max(last.offKeyMs, offKeyMs)
+            }
+            if (!mover.onRamp || (struck !== false && speed < (course.sections[beside.section]?.speed ?? 0) * SURFS)) {
                 return null
             }
-            const { x, z } = mover.rampNormal
-            const yaw = stepsFromRadians(beside.heading)
-            const face = x * cosSteps(yaw) - z * sinSteps(yaw) > 0 ? 1 : -1
-            const into = face === 1 ? LEFT : RIGHT
+            struck = false
             forwardMs = (input.keys & FORWARD) !== 0 ? forwardMs + wallMs : 0
-            offKeyMs = (input.keys & (LEFT | RIGHT)) === into ? 0 : offKeyMs + wallMs
             touched = true
             awayMs = 0
             copyInto(last.position, mover.position)
@@ -193,6 +224,7 @@ export const createWitness = (course: Course, settings: Settings): Witness => {
             last.input.yaw = input.yaw
             last.input.keys = input.keys
             last.leftS = secondsLeft(run)
+            last.offKeyMs = offKeyMs
             return null
         },
     }

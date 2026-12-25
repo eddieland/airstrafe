@@ -48,6 +48,7 @@ export const createObedient = (seed: number): ((run: Run, told: Told) => Input) 
     let key = 0
     /** What they make of what they were told at each ramp: a turn for all of it, and one for its end. Told twice, twice. */
     const learned = new Map<number, { all: number; end: number }>()
+    let unread: { fell: Fall; at: number } | null = null
     const learn = (section: number, why: Why): void => {
         const now = learned.get(section) ?? { all: 0, end: 0 }
         now.end += why === 'low' ? LEARNED_TURN : why === 'slow' ? 2 * LEARNED_TURN : 0
@@ -76,7 +77,11 @@ export const createObedient = (seed: number): ((run: Run, told: Told) => Input) 
             off = gaussian(random) * OFF_DEG
         }
         if (told.fell !== null) {
-            learn(run.section, told.fell.why)
+            unread = { fell: told.fell, at: run.tick + Math.round(READS_MS / wallMs) }
+        }
+        if (unread !== null && run.tick >= unread.at) {
+            learn(unread.fell.section, unread.fell.why)
+            unread = null
         }
         // What the screen says now: the next ramp's key, and its direction, from the moment this one ends.
         const side = next?.side ?? 1

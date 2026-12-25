@@ -283,21 +283,23 @@ The forecast plays the run on, unseen, in coarse steps (`src/core/flight.ts`): 0
 
 After a fall the game says the one mistake that made it, in place of "You fell. Go again.": the wrong key or none, W,
 off the bottom, over the top, too low at the end, too slow, or past the first ramp. It comes from the run itself
-(`src/core/why.ts`). For "too low" and "too slow" the last flight is played again, higher or faster, and it is said only
-when that one lands. When nothing stands out it still says "You fell. Go again.": about one fall in ten. After "too low"
-or "too slow" a short reminder comes at the end of that ramp, where it matters.
+(`src/core/why.ts`). For "too low" and "too slow" the last flight is played again: as it was it must not land,
+and higher or faster it must. When nothing stands out it still says "You fell. Go again.": for the beginner bot a third
+of the falls on 1.6 and Modern, and half on Easy, most of them lost in the air after a good jump. After "too low" or "too
+slow" a short reminder comes at the end of that ramp, where it matters.
 
 The same hand, First Light, 100 runs a row, with no ring. It turns 3 degrees for every reason it was told at a ramp:
 
 | Settings                      | Falls a run without the reasons | With them |
 | ----------------------------- | ------------------------------- | --------- |
-| Easy, half the strafe assist  | 2.74                            | 2.25      |
-| 1.6, where there is no ring   | 6.07                            | 4.67      |
+| Easy, half the strafe assist  | 2.74                            | 2.04      |
+| 1.6, where there is no ring   | 6.07                            | 4.71      |
 
-- **It is worth much less than the ring:** about a fifth fewer falls, and no more clean runs. A word after the fall is
+- **It is worth much less than the ring:** about a quarter fewer falls, and no more clean runs. A word after the fall is
   late. It is here because a player asks what happened, and because 1.6 and Modern have little other help.
-- **A planted mistake gets its own name:** a test makes an expert hold the wrong key, no key or W, and turn too far either
-  way.
+- **A planted mistake gets its own name:** a test makes an expert hold the wrong key or none on each ramp, or W, and turn
+  too far either way. **A wrong reason is worse than none:** what a player touches after running into the front of a ramp
+  counts for nothing, and neither does going back by hand.
 - **What it cannot say:** whether a person agrees with the reason, or reads it while the ramp starts.
 
 ### Skis

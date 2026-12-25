@@ -21,8 +21,9 @@ const saidTo = (hand: Hand): string[] => [
         ...course.sections.map((_, i) => sectionHint(hand, course, i)),
     ]),
     ...[LEFT, RIGHT, SKI, JET].flatMap((key) => [holdWord(hand, key), readyHint(hand, key)]),
-    ...(['start', 'forward', 'key', 'bottom', 'top', 'low', 'slow'] as const).map((why) => fallText(hand, { why, key: LEFT })),
-    fallText(hand, null),
+    ...(['start', 'forward', 'key', 'bottom', 'top', 'low', 'slow'] as const).map((why) => fallText(hand, { why, key: LEFT, section: 1 }, 1)),
+    fallText(hand, { why: 'key', key: LEFT, section: 1 }, 2),
+    fallText(hand, null, 1),
     helpFor(hand, false),
     helpFor(hand, true),
 ]

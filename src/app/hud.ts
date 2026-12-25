@@ -180,7 +180,8 @@ export const createHud = (root: HTMLElement): Hud => {
         if (performance.now() < adviceUntil) {
             return advice
         }
-        if (againAt === run.section && run.mover.onRamp && secondsLeft(run) < AGAIN_S) {
+        const high = -run.astray * (course.line[run.lineIndex]?.side ?? 0)
+        if (againAt === run.section && run.mover.onRamp && high < 0 && secondsLeft(run) < AGAIN_S) {
             return AT_THE_END
         }
         // The next ramp's hint while in the air on the way to it.
@@ -236,8 +237,8 @@ export const createHud = (root: HTMLElement): Hud => {
             banner.textContent = `${clockText(run.timeMs)}\n${falls}`
         },
         fell(fall, hand, section) {
-            advice = fallText(hand, fall)
-            againAt = fall?.why === 'low' || fall?.why === 'slow' ? section : null
+            advice = fallText(hand, fall, section)
+            againAt = fall?.why === 'low' || fall?.why === 'slow' ? fall.section : null
             adviceUntil = performance.now() + FALL_SHOWN_MS
         },
         clear() {
