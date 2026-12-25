@@ -6,8 +6,12 @@ the picture, sound and menus around it (`src/app`, three.js).
 ## Why this exists
 
 A game made for fun and for learning. The goal is to wow Eddie, and he says that this has not been met yet. It must
-be good on a phone and may also need a computer. (His word, written down 2026-12-24.) What comes next is in
-`README.md`, "Three directions" and "Not built, in the order I would try it": a session's proposals, not his decisions.
+be good on a phone and may also need a computer. (His word, written down 2026-12-24.)
+
+**The direction is pure surf, taught properly.** Shown three directions, he said: "I lean 1 for purity" (2026-12-25).
+A session's reading of that, not his words: the ramp, the speed and the line are the game, and nothing goes in that
+takes attention away from them. Hold every choice against it. The plan is in `README.md`, "Where it goes": a session's
+proposal, not his decision, as is "Not built, in the order I would try it".
 
 ## Commands
 
