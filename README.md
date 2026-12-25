@@ -492,12 +492,14 @@ word.
    left is how it feels: the lean, the wind, and the quiet between two ramps.
 4. **The hour: you want one more.** Your own ghost is half a second ahead, and you know where you lost it.
 
-**Built next, in this order.** Each only when the one before it is good:
+**In this order.** Each only when the one before it is good:
 
-1. **The first hour on the courses that are there:** the landing, the reason for a fall, and the way back.
+1. **The first hour on the courses that are there:** the landing, the reason for a fall, and the way back. Built, and
+   measured with bots only.
 2. **The surfing itself, with nothing added to the screen:** speed, wind, the sound of the ramp, the camera, and the
-   moment a transfer lands clean.
-3. **Short courses, daily ghosts and medals:** planned first, and built only if the first two are good.
+   moment a transfer lands clean. Built, and felt and heard by nobody yet.
+3. **Short courses, daily ghosts and medals:** the plan is `docs/SHORT.md`. Not built: it waits for somebody who is not a
+   bot to say that the first two are good.
 
 What is listed under "Watching" as not built waits behind these.
 
