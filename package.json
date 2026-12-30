@@ -4,12 +4,13 @@
   "private": true,
   "description": "A browser surfing game in the tradition of the Counter-Strike surf maps.",
   "type": "module",
+  "packageManager": "pnpm@12.31.0+sha512.90cdfee8c65ef9820815252693b0ca14d16bb15283fb5729d82b37dc33c46f69a0dc2539c0cca8a7f737a5a1e20a351d630611ce0809504f824daa7e36f4b9d0",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test --test-reporter=spec \"{src,tools}/**/*.test.ts\"",
-    "check": "npm run typecheck && npm test",
+    "check": "pnpm typecheck && pnpm test",
     "measure": "node tools/measure.ts",
     "listen": "node tools/listen.ts",
     "shots": "node tools/shots.ts",
@@ -23,7 +24,7 @@
     "falls": "node tools/falls.ts",
     "teach": "node tools/teach.ts",
     "frames": "node tools/frames.ts",
-    "verify": "npm run check && npm run build"
+    "verify": "pnpm check && pnpm build"
   },
   "dependencies": {
     "three": "0.187.0"

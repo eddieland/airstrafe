@@ -1,7 +1,7 @@
 /**
  * What the help is worth to somebody who does only what it says (tools/obedient.ts), without a part of it and with it:
  * the light that shows where they are going, and the reason said after a fall. `node tools/teach.ts [--runs 100]`. The
- * bots of `npm run measure` know the line by heart and hide what a player is not told; this hand knows nothing.
+ * bots of `pnpm measure` know the line by heart and hide what a player is not told; this hand knows nothing.
  */
 import type { CourseId } from '../src/core/play.ts'
 import { clonePreset } from '../src/core/settings.ts'

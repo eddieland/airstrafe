@@ -9,8 +9,8 @@ is in [docs/RESEARCH.md](docs/RESEARCH.md), which also says where every number c
 ## Run it
 
 ```sh
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Open <http://localhost:5173> and press Play. A mouse, a controller or a phone's screen will do.
@@ -29,19 +29,19 @@ The address takes `?course=long-water&preset=source`, and `&bot=expert&seed=3&at
 seconds. `&sparks=guide`, `dare` or `flow` puts lights on the course to collect. `&gl=1` forces WebGL 2.
 
 ```sh
-npm run check
-npm run measure -- --runs 200
-npm run measure -- --course none --sliders
-npm run measure -- --course none --faults
-npm run measure -- --touch --course first-light --preset easy
-npm run shots
-npm run phone -- --shots /tmp/phone
-npm run home -- --shots /tmp/home
-npm run ladder -- --course first-light
-npm run teach
-npm run alien -- --course first-light --preset cs16 --minutes 5
-npm run frames -- watching
-npm run film -- /tmp/film "course=long-water&preset=easy" --watch Alien --desk --size 1280x720 --to 35
+pnpm check
+pnpm measure --runs 200
+pnpm measure --course none --sliders
+pnpm measure --course none --faults
+pnpm measure --touch --course first-light --preset easy
+pnpm shots
+pnpm phone --shots /tmp/phone
+pnpm run home --shots /tmp/home
+pnpm ladder --course first-light
+pnpm teach
+pnpm alien --course first-light --preset cs16 --minutes 5
+pnpm frames watching
+pnpm film /tmp/film "course=long-water&preset=easy" --watch Alien --desk --size 1280x720 --to 35
 ```
 
 ## On a phone
@@ -81,7 +81,7 @@ What is new goes on the end of a list, and the list is behind one of the doors t
 | Control or other setting | `src/app/settings-sheet.ts`        | In the settings, with a default nobody must touch  |
 | News                     | A pull request's title             | The message of the day                             |
 
-- `npm run home` pretends that two courses, two modes and ten rivals more are there, and demands that nothing on the
+- `pnpm run home` pretends that two courses, two modes and ten rivals more are there, and demands that nothing on the
   first screen has moved by a pixel, on eight screens from a small iPhone on its side to a desktop.
 - **A name says what it does to somebody new.** Source is called Modern in the game and 1.6 Classic, with the old names
   in the line under them. The code, the address and the tables here keep the old ones.
@@ -123,7 +123,7 @@ What a later session needs to know:
   `session.from` in `src/app/main.ts` marks it. A copied run goes on to the last bit as the first would have
   (`src/app/moment.ts`, with a test on a run of Alien's).
 - **What it costs:** nothing that can be told from the noise. With the processor slowed four times, a frame of
-  watching took the page 7.4 to 8.8 ms of script after it and 7.1 to 9.0 ms before (`npm run frames`).
+  watching took the page 7.4 to 8.8 ms of script after it and 7.1 to 9.0 ms before (`pnpm frames`).
 
 **Not built, in the order I would try it:**
 
@@ -158,10 +158,10 @@ What a later session needs to know:
   fall, on Source at the very ramp where it should show how it is done.
 - Watching one ramp plays the run up to it at once and unseen (`rewind`), because a ghost is a list of inputs.
 - A run that was taken over has a finish too, and says that it is not kept.
-- `npm run finish` plays it on six screens, with a thumb, a mouse and a controller. The page's own bot surfs in the
+- `pnpm finish` plays it on six screens, with a thumb, a mouse and a controller. The page's own bot surfs in the
   player's place, nine times as fast (`tools/pilot.ts`).
 - **What it costs:** nothing that can be told from the noise. With the processor slowed four times, a frame of the
-  finish took the page 4.8 to 6.1 ms of script after it and 5.3 to 6.7 ms before (`npm run frames -- finish`).
+  finish took the page 4.8 to 6.1 ms of script after it and 5.3 to 6.7 ms before (`pnpm frames finish`).
 
 ## Pausing
 
@@ -169,7 +169,7 @@ The run stands still when you pause it, turn the phone, go to another app, tab o
 the page, or lose the mouse or the controller. **Resume** puts you back exactly where you were and counts 3, 2, 1 first,
 saying what to hold. Restart and Leave are beside it, and Leave ends the run. The settings and the message of the day
 stay in the corners, so nobody has to leave to look for them. Esc pauses and does not resume: a browser takes the mouse
-back only after a moment, and refuses it to a key it uses itself. `npm run pause` plays all of it, on a phone and on a
+back only after a moment, and refuses it to a key it uses itself. `pnpm pause` plays all of it, on a phone and on a
 desktop.
 
 ## Lights to collect
@@ -256,7 +256,7 @@ of the next ramp it is red with a bar. On a ramp it is half a second ahead, **on
 surfs well sees a bare ramp. It lies in the world, not on the screen, and it is part of the help: with the strafe assist
 at 0, as on 1.6 and Modern, there is none.
 
-The bots cannot say what it is worth, because they know the line by heart. `npm run teach` sends somebody who does not:
+The bots cannot say what it is worth, because they know the line by heart. `pnpm teach` sends somebody who does not:
 they hold the key the hint names, look along the ramp a few degrees off, and turn when a word or the ring says so, 0.3 to
 0.65 seconds late. Easy, 100 runs a row, 25 on Long Water:
 
@@ -311,7 +311,7 @@ second later it presses the key for the last checkpoint itself. That press is in
 core, old bests, the ladder and Alien's runs are as they were. A fall that would still slide past the next checkpoint
 goes on until it has it.
 
-`npm run falls`: the beginner bot in the player's place, with the time from the hit to the next ramp, in seconds (half of
+`pnpm falls`: the beginner bot in the player's place, with the time from the hit to the next ramp, in seconds (half of
 the falls, and nine in ten). The hit is the step that takes 40 of 100 of the speed, or the last touch of a ramp.
 
 | Course and settings | Before     | Now        |
@@ -366,7 +366,7 @@ Nothing on the screen says it. The body and the ears do (`src/app/body.ts`, `src
 - **Dare and Flow** have the notes of their lights and no note for a landing.
 - **Who asks their device for less motion** gets the old lean and none of the other movement.
 
-`npm run listen` renders the game's own sound over a bot's run, writes it to a file and says how loud each part of it is
+`pnpm listen` renders the game's own sound over a bot's run, writes it to a file and says how loud each part of it is
 on a ramp and in the air. Below 600 Hz it falls by 10 to 13 dB in the air. That shows that it is there, and never that it
 is beautiful: nobody has heard it.
 
