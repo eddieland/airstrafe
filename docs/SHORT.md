@@ -10,7 +10,7 @@ it, and nothing of it is on the screen while you surf.
 ## Why
 
 - **The step from First Light to Long Water is too high.** On Easy the beginner bot falls 0.5 times in a run of First
-  Light and 5.5 times on Long Water (`npm run falls`).
+  Light and 5.5 times on Long Water (`pnpm falls`).
 - **There is one course to master in twenty seconds.** After that, what is left is the same twenty seconds.
 
 ## 1. Three short courses between the two (first)
@@ -29,7 +29,7 @@ lesson (the names here are only for this plan):
 - **The home check** (`tools/home.ts`) pretends two courses more and expects Long Water one swipe after First Light. Both
   have to change. Above seven places the dots become a number (`MOST_DOTS` in `src/app/home.ts`), which may have another
   height: give `.marks` a fixed one first.
-- **Done when:** the hand of `npm run teach`, which does only what the screen says, falls more often **per ramp** than on
+- **Done when:** the hand of `pnpm teach`, which does only what the screen says, falls more often **per ramp** than on
   First Light and less often than on Long Water. On Easy, with the lights, that is 0.005 and 0.24 today. The courses go
   into `ROWS` in `tools/teach.ts`, and need a `startHint`, or the coach says nothing.
 - **What no bot can tell:** whether a course teaches, because a bot does not learn, and whether it is fun a tenth time.
@@ -84,5 +84,5 @@ So courses can be drawn that can be ridden. Whether they differ enough to be wor
   day does not fit.
 - **`src/app/store.ts`:** a best counts for the exact course and settings. A day's best and its board are kept under the day
   and thrown away after a week, or the browser's storage fills up.
-- **Each new course** needs a row in the README's tables, a run for Alien (`npm run alien`) if the ladder is to have all its
+- **Each new course** needs a row in the README's tables, a run for Alien (`pnpm alien`) if the ladder is to have all its
   people there, and a look on a phone.

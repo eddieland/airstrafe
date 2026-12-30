@@ -1,4 +1,4 @@
-/** The ladder in numbers: npm run ladder -- [--course id] [--preset id] [--runs n]. */
+/** The ladder in numbers: pnpm ladder [--course id] [--preset id] [--runs n]. */
 import { parseArgs } from 'node:util'
 
 import { makeCourse } from '../src/core/play.ts'

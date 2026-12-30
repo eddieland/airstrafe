@@ -1,5 +1,5 @@
 /**
- * Lets Alien think: npm run alien -- [--course id] [--preset id] [--minutes n]. It tries the planner with one set of
+ * Lets Alien think: pnpm alien [--course id] [--preset id] [--minutes n]. It tries the planner with one set of
  * weights after another, half of them close to the best so far, and keeps what beats the plans in src/ladder/plans.
  * Without --minutes it only reports what is there. Unseeded on purpose: the runs it finds are kept and checked, not
  * the way to them.
